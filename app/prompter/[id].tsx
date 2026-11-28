@@ -16,11 +16,13 @@ import { CountdownOverlay } from '@/components/prompter/CountdownOverlay';
 import { PrompterControls } from '@/components/prompter/PrompterControls';
 import { PrompterViewport } from '@/components/prompter/PrompterViewport';
 import { VoiceStatusPill } from '@/components/prompter/VoiceStatusPill';
+import { estimateReadingSeconds, formatDuration } from '@/core/alignment/tokenizer';
 import { getScriptById } from '@/db/scriptsRepo';
 import { usePrompterSession } from '@/hooks/usePrompterSession';
 import { useSettings } from '@/store/SettingsContext';
 import { useTheme } from '@/theme/ThemeContext';
 import { Script } from '@/types';
+import { lightTap } from '@/utils/haptics';
 
 export default function TeleprompterScreen() {
   useKeepAwake();
@@ -140,11 +142,24 @@ export default function TeleprompterScreen() {
             <Ionicons name="arrow-back" size={20} color="#F8FAFC" />
           </Pressable>
 
-          <VoiceStatusPill
-            voiceSyncEnabled={session.voiceSyncEnabled}
-            isPlaying={session.isPlaying}
-            status={session.speechStatus}
-          />
+          <View style={styles.centerHud}>
+            <VoiceStatusPill
+              voiceSyncEnabled={session.voiceSyncEnabled}
+              isPlaying={session.isPlaying}
+              status={session.speechStatus}
+            />
+            {session.tokens.length > 0 ? (
+              <Text style={styles.remainingText}>
+                {Math.max(0, session.tokens.length - session.currentWordIndex - 1)} pal. ·{' '}
+                {formatDuration(
+                  estimateReadingSeconds(
+                    Math.max(0, session.tokens.length - session.currentWordIndex - 1),
+                    reading.auxiliarySpeedWpm
+                  )
+                )}
+              </Text>
+            ) : null}
+          </View>
 
           <View style={styles.topRightGroup}>
             <Pressable
@@ -216,6 +231,10 @@ export default function TeleprompterScreen() {
         seconds={reading.countdownSeconds}
         visible={countdownVisible}
         onComplete={handleCountdownComplete}
+        onCancel={() => {
+          lightTap();
+          setCountdownVisible(false);
+        }}
       />
     </View>
   );
@@ -224,6 +243,16 @@ export default function TeleprompterScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  centerHud: { alignItems: 'center', gap: 3 },
+  remainingText: {
+    color: 'rgba(248, 250, 252, 0.72)',
+    fontSize: 10,
+    fontWeight: '600',
+    backgroundColor: 'rgba(12, 15, 22, 0.6)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
   topOverlay: {
     position: 'absolute',
     top: 0,

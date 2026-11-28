@@ -18,7 +18,7 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   auxiliarySpeedWpm: 135,
   countdownSeconds: 3,
   voiceSyncEnabled: true,
-  focusLinePosition: 0.42,
+  focusLinePosition: 0.2,
 };
 
 export const DEFAULT_GENERAL_SETTINGS: GeneralSettings = {

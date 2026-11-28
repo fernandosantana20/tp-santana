@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
   Pressable,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { resolveFontFamily } from '@/theme/tokens';
 import { ReadingSettings, ScriptToken } from '@/types';
+import { selectionTap } from '@/utils/haptics';
 
 interface PrompterViewportProps {
   tokens: ScriptToken[];
@@ -32,10 +33,27 @@ export function PrompterViewport({
 }: PrompterViewportProps) {
   const scrollRef = useRef<ScrollView | null>(null);
   const [viewportHeight, setViewportHeight] = useState(400);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+
   const paragraphYRef = useRef<Record<number, number>>({});
   const wordYInParagraphRef = useRef<Record<number, number>>({});
   const lastScrollTargetRef = useRef<number>(-1);
   const userDraggingRef = useRef(false);
+
+  // Keep the active reading line near the top so upcoming words remain clearly visible below
+  // and the speaker's eyes stay close to the top camera lens.
+  const effectiveFocusRatio = overlayMode
+    ? Math.min(reading.focusLinePosition, 0.18)
+    : Math.min(Math.max(reading.focusLinePosition, 0.12), 0.5);
+
+  // If user still has old persisted 0.42 default, anchor near top (0.20) in fullscreen too
+  const normalizedFocusRatio =
+    Math.abs(effectiveFocusRatio - 0.42) < 0.005 ? 0.2 : effectiveFocusRatio;
+
+  const anchorY = Math.max(
+    overlayMode ? 18 : 72,
+    Math.round(viewportHeight * normalizedFocusRatio)
+  );
 
   const paragraphs = useMemo<ParagraphGroup[]>(() => {
     const map = new Map<number, ScriptToken[]>();
@@ -57,24 +75,33 @@ export function PrompterViewport({
     return map;
   }, [tokens]);
 
-  // Smoothly keep the current word centered near reading.focusLinePosition
+  const scrollToCurrentWord = useCallback(
+    (animated: boolean) => {
+      if (userDraggingRef.current) return;
+      const pIdx = tokenToParagraph[currentWordIndex];
+      if (pIdx === undefined) return;
+
+      const pY = paragraphYRef.current[pIdx];
+      const wY = wordYInParagraphRef.current[currentWordIndex];
+      if (pY === undefined || wY === undefined) return;
+
+      // The inner width wrapper starts at y = anchorY (due to ScrollView paddingTop: anchorY).
+      // So the word's absolute Y in the ScrollView is (anchorY + pY + wY).
+      // Scrolling to (pY + wY) places the active word EXACTLY at anchorY (the top guide markers),
+      // moving the text UP immediately as each line is spoken while keeping upcoming lines visible below.
+      const desiredY = Math.max(0, pY + wY);
+
+      if (Math.abs(desiredY - lastScrollTargetRef.current) >= 4) {
+        lastScrollTargetRef.current = desiredY;
+        scrollRef.current?.scrollTo({ y: desiredY, animated });
+      }
+    },
+    [anchorY, currentWordIndex, tokenToParagraph]
+  );
+
   useEffect(() => {
-    if (userDraggingRef.current) return;
-    const pIdx = tokenToParagraph[currentWordIndex];
-    if (pIdx === undefined) return;
-
-    const pY = paragraphYRef.current[pIdx];
-    const wY = wordYInParagraphRef.current[currentWordIndex] ?? 0;
-    if (pY === undefined) return;
-
-    const anchorY = viewportHeight * reading.focusLinePosition;
-    const desiredY = Math.max(0, pY + wY - anchorY);
-
-    if (Math.abs(desiredY - lastScrollTargetRef.current) >= 12) {
-      lastScrollTargetRef.current = desiredY;
-      scrollRef.current?.scrollTo({ y: desiredY, animated: true });
-    }
-  }, [currentWordIndex, reading.focusLinePosition, tokenToParagraph, viewportHeight]);
+    scrollToCurrentWord(true);
+  }, [scrollToCurrentWord, layoutVersion]);
 
   const handleViewportLayout = (e: LayoutChangeEvent) => {
     setViewportHeight(e.nativeEvent.layout.height);
@@ -96,15 +123,21 @@ export function PrompterViewport({
       style={[styles.container, { backgroundColor: containerBg }]}
       onLayout={handleViewportLayout}
     >
-      {/* Subtle reading-line focal markers */}
+      {/* Top reading-line focal markers aligned with the active word */}
       <View
         pointerEvents="none"
         style={[
           styles.focusGuideRow,
-          { top: Math.max(24, viewportHeight * reading.focusLinePosition) },
+          { top: anchorY + Math.round(lineHeight * 0.15) },
         ]}
       >
         <View style={[styles.focusMarker, { backgroundColor: reading.highlightColor }]} />
+        <View
+          style={[
+            styles.focusLineHair,
+            { backgroundColor: reading.highlightColor },
+          ]}
+        />
         <View style={[styles.focusMarker, { backgroundColor: reading.highlightColor }]} />
       </View>
 
@@ -118,18 +151,18 @@ export function PrompterViewport({
         <ScrollView
           ref={scrollRef}
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={32}
+          scrollEventThrottle={16}
           onScrollBeginDrag={() => {
             userDraggingRef.current = true;
           }}
           onScrollEndDrag={() => {
             setTimeout(() => {
               userDraggingRef.current = false;
-            }, 600);
+            }, 500);
           }}
           contentContainerStyle={{
-            paddingTop: Math.max(reading.verticalMargin, viewportHeight * 0.35),
-            paddingBottom: Math.max(reading.verticalMargin, viewportHeight * 0.55),
+            paddingTop: anchorY,
+            paddingBottom: Math.max(reading.verticalMargin, viewportHeight * 0.78),
             paddingHorizontal: reading.horizontalMargin,
             alignItems: 'center',
           }}
@@ -139,20 +172,36 @@ export function PrompterViewport({
               <View
                 key={group.paragraphIndex}
                 onLayout={(e) => {
-                  paragraphYRef.current[group.paragraphIndex] = e.nativeEvent.layout.y;
+                  const y = e.nativeEvent.layout.y;
+                  if (paragraphYRef.current[group.paragraphIndex] !== y) {
+                    paragraphYRef.current[group.paragraphIndex] = y;
+                    if (group.paragraphIndex === 0) {
+                      setLayoutVersion((v) => v + 1);
+                    }
+                  }
                 }}
-                style={[styles.paragraph, { marginBottom: Math.round(reading.fontSize * 0.75) }]}
+                style={[styles.paragraph, { marginBottom: Math.round(reading.fontSize * 0.72) }]}
               >
                 {group.tokens.map((token) => {
                   const isCurrent = token.index === currentWordIndex;
+                  const isNext = token.index === currentWordIndex + 1;
                   const isPast = token.index < currentWordIndex;
 
                   return (
                     <Pressable
                       key={token.index}
-                      onPress={() => onSelectWord(token.index)}
+                      onPress={() => {
+                        selectionTap();
+                        onSelectWord(token.index);
+                      }}
                       onLayout={(e) => {
-                        wordYInParagraphRef.current[token.index] = e.nativeEvent.layout.y;
+                        const y = e.nativeEvent.layout.y;
+                        if (wordYInParagraphRef.current[token.index] !== y) {
+                          wordYInParagraphRef.current[token.index] = y;
+                          if (token.index === currentWordIndex) {
+                            setLayoutVersion((v) => v + 1);
+                          }
+                        }
                       }}
                       style={[
                         styles.wordChip,
@@ -169,9 +218,9 @@ export function PrompterViewport({
                           fontSize: reading.fontSize,
                           lineHeight,
                           fontFamily,
-                          fontWeight: isCurrent ? '800' : '500',
+                          fontWeight: isCurrent ? '800' : isNext ? '700' : '500',
                           color: isCurrent ? reading.highlightColor : reading.textColor,
-                          opacity: isPast ? 0.38 : 1,
+                          opacity: isPast ? 0.28 : isNext ? 1 : 0.92,
                         }}
                       >
                         {token.raw}
@@ -220,13 +269,20 @@ const styles = StyleSheet.create({
     left: 6,
     right: 6,
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
     zIndex: 5,
   },
   focusMarker: {
-    width: 6,
-    height: 22,
-    borderRadius: 3,
-    opacity: 0.75,
+    width: 7,
+    height: 24,
+    borderRadius: 4,
+    opacity: 0.9,
+  },
+  focusLineHair: {
+    flex: 1,
+    height: 1,
+    marginHorizontal: 6,
+    opacity: 0.16,
   },
 });

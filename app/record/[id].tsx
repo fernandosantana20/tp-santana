@@ -30,6 +30,13 @@ import { useSettings } from '@/store/SettingsContext';
 import { radii } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeContext';
 import { CameraFacing, Script, VideoQuality } from '@/types';
+import { heavyTap, lightTap, mediumTap, selectionTap } from '@/utils/haptics';
+
+const OVERLAY_SIZES = [
+  { label: 'Compacto', height: '32%' as const },
+  { label: 'Médio', height: '45%' as const },
+  { label: 'Grande', height: '58%' as const },
+];
 
 export default function VideoRecordScreen() {
   useKeepAwake();
@@ -56,6 +63,7 @@ export default function VideoRecordScreen() {
   const [recordingMs, setRecordingMs] = useState(0);
   const [countdownVisible, setCountdownVisible] = useState(false);
   const [prompterCollapsed, setPrompterCollapsed] = useState(false);
+  const [overlaySizeIdx, setOverlaySizeIdx] = useState(1);
   const [isLandscape, setIsLandscape] = useState(
     general.defaultOrientation === 'landscape'
   );
@@ -167,9 +175,11 @@ export default function VideoRecordScreen() {
 
   const handleRecordPress = () => {
     if (isRecording) {
+      heavyTap();
       cameraRef.current?.stopRecording();
       return;
     }
+    heavyTap();
     if (reading.countdownSeconds > 0) {
       setCountdownVisible(true);
     } else {
@@ -266,12 +276,24 @@ export default function VideoRecordScreen() {
       <SafeAreaView style={styles.topHud} pointerEvents="box-none">
         <View style={styles.topRow}>
           <Pressable
-            onPress={async () => {
+            onPress={() => {
               if (isRecording) {
-                cameraRef.current?.stopRecording();
+                Alert.alert(
+                  'Gravação em andamento',
+                  'Deseja encerrar e salvar a gravação atual?',
+                  [
+                    { text: 'Continuar gravando', style: 'cancel' },
+                    {
+                      text: 'Encerrar e salvar',
+                      style: 'destructive',
+                      onPress: () => cameraRef.current?.stopRecording(),
+                    },
+                  ]
+                );
                 return;
               }
-              await session.pause();
+              lightTap();
+              void session.pause();
               router.back();
             }}
             style={styles.hudBtn}
@@ -279,18 +301,19 @@ export default function VideoRecordScreen() {
             <Ionicons name="close" size={22} color="#FFFFFF" />
           </Pressable>
 
-          {isRecording ? (
-            <View style={styles.recPill}>
-              <View style={styles.recDot} />
-              <Text style={styles.recTime}>{formatRecordingTimer(recordingMs)}</Text>
-            </View>
-          ) : (
+          <View style={styles.centerTopStack}>
+            {isRecording ? (
+              <View style={styles.recPill}>
+                <View style={styles.recDot} />
+                <Text style={styles.recTime}>{formatRecordingTimer(recordingMs)}</Text>
+              </View>
+            ) : null}
             <VoiceStatusPill
               voiceSyncEnabled={session.voiceSyncEnabled}
               isPlaying={session.isPlaying}
               status={session.speechStatus}
             />
-          )}
+          </View>
 
           <View style={styles.topRight}>
             <Pressable onPress={cycleQuality} style={styles.badgeBtn}>
@@ -314,7 +337,20 @@ export default function VideoRecordScreen() {
 
       {/* Translucent Teleprompter Overlay (NOT burned into the recorded video) */}
       {!prompterCollapsed ? (
-        <View style={styles.prompterOverlayBox}>
+        <View
+          style={[
+            styles.prompterOverlayBox,
+            { height: OVERLAY_SIZES[overlaySizeIdx]?.height ?? '45%' },
+          ]}
+        >
+          <View style={styles.overlayProgressTrack}>
+            <View
+              style={[
+                styles.overlayProgressFill,
+                { width: `${Math.round(Math.max(0, Math.min(1, session.progress)) * 100)}%` },
+              ]}
+            />
+          </View>
           <PrompterViewport
             tokens={session.tokens}
             currentWordIndex={session.currentWordIndex}
@@ -329,7 +365,10 @@ export default function VideoRecordScreen() {
       <SafeAreaView edges={['bottom']} style={styles.bottomHud} pointerEvents="box-none">
         <View style={styles.quickStrip}>
           <Pressable
-            onPress={() => void session.toggleVoiceSync()}
+            onPress={() => {
+              selectionTap();
+              void session.toggleVoiceSync();
+            }}
             style={[
               styles.chip,
               session.voiceSyncEnabled
@@ -348,19 +387,39 @@ export default function VideoRecordScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => updateReading({ fontSize: Math.max(20, reading.fontSize - 2) })}
+            onPress={() => {
+              lightTap();
+              setOverlaySizeIdx((prev) => (prev + 1) % OVERLAY_SIZES.length);
+            }}
+            style={styles.chip}
+          >
+            <Ionicons name="resize-outline" size={14} color="#FFFFFF" />
+            <Text style={styles.chipText}>{OVERLAY_SIZES[overlaySizeIdx]?.label}</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              lightTap();
+              updateReading({ fontSize: Math.max(20, reading.fontSize - 2) });
+            }}
             style={styles.chip}
           >
             <Text style={styles.chipText}>A-</Text>
           </Pressable>
           <Pressable
-            onPress={() => updateReading({ fontSize: Math.min(64, reading.fontSize + 2) })}
+            onPress={() => {
+              lightTap();
+              updateReading({ fontSize: Math.min(64, reading.fontSize + 2) });
+            }}
             style={styles.chip}
           >
             <Text style={styles.chipText}>A+</Text>
           </Pressable>
           <Pressable
-            onPress={() => updateReading({ mirrorHorizontal: !reading.mirrorHorizontal })}
+            onPress={() => {
+              selectionTap();
+              updateReading({ mirrorHorizontal: !reading.mirrorHorizontal });
+            }}
             style={[
               styles.chip,
               reading.mirrorHorizontal ? { borderColor: '#38BDF8' } : undefined,
@@ -368,11 +427,20 @@ export default function VideoRecordScreen() {
           >
             <Ionicons name="swap-horizontal" size={14} color="#FFFFFF" />
           </Pressable>
-          <Pressable onPress={() => void toggleOrientation()} style={styles.chip}>
+          <Pressable
+            onPress={() => {
+              lightTap();
+              void toggleOrientation();
+            }}
+            style={styles.chip}
+          >
             <Ionicons name="phone-landscape-outline" size={14} color="#FFFFFF" />
           </Pressable>
           <Pressable
-            onPress={() => router.push('/reading-settings')}
+            onPress={() => {
+              lightTap();
+              router.push('/reading-settings');
+            }}
             style={styles.chip}
           >
             <Ionicons name="options-outline" size={14} color="#FFFFFF" />
@@ -381,7 +449,10 @@ export default function VideoRecordScreen() {
 
         <View style={styles.shutterRow}>
           <Pressable
-            onPress={() => void session.restart()}
+            onPress={() => {
+              mediumTap();
+              void session.restart();
+            }}
             style={styles.sideAction}
           >
             <Ionicons name="refresh" size={22} color="#FFFFFF" />
@@ -406,6 +477,7 @@ export default function VideoRecordScreen() {
           <Pressable
             onPress={() => {
               if (isRecording) return;
+              mediumTap();
               const next: CameraFacing = facing === 'front' ? 'back' : 'front';
               setFacing(next);
               updateGeneral({ defaultCamera: next });
@@ -424,6 +496,10 @@ export default function VideoRecordScreen() {
         seconds={reading.countdownSeconds}
         visible={countdownVisible}
         onComplete={handleCountdownComplete}
+        onCancel={() => {
+          lightTap();
+          setCountdownVisible(false);
+        }}
       />
     </View>
   );
@@ -485,12 +561,22 @@ const styles = StyleSheet.create({
   },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
   recTime: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  centerTopStack: { alignItems: 'center', gap: 5 },
+  overlayProgressTrack: {
+    height: 3,
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  overlayProgressFill: {
+    height: 3,
+    backgroundColor: '#38BDF8',
+  },
   prompterOverlayBox: {
     position: 'absolute',
-    top: 96,
+    top: 108,
     left: 12,
     right: 12,
-    height: '44%',
+    height: '45%',
     borderRadius: radii.xl,
     overflow: 'hidden',
     zIndex: 15,

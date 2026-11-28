@@ -7,15 +7,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   scheme: 'tpsantana',
   version: '1.0.0',
   orientation: 'default',
+  icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
   newArchEnabled: true,
   splash: {
+    image: './assets/splash-icon.png',
     backgroundColor: '#0A0B0F',
     resizeMode: 'contain',
   },
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'com.santana.tpsantana',
+    bundleIdentifier: 'com.fernandosantana20.tpsantana',
     buildNumber: '1',
     requireFullScreen: false,
     infoPlist: {
@@ -36,6 +38,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     package: 'com.santana.tpsantana',
     versionCode: 1,
     adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#0A0B0F',
     },
     permissions: [

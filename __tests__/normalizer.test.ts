@@ -20,6 +20,8 @@ describe('PT-BR Normalizer & Similarity', () => {
     expect(areContractionEquivalents('ta', 'esta')).toBe(true);
     expect(areContractionEquivalents('ce', 'voce')).toBe(true);
     expect(areContractionEquivalents('to', 'estou')).toBe(true);
+    expect(areContractionEquivalents('3', 'tres')).toBe(true);
+    expect(areContractionEquivalents('10', 'dez')).toBe(true);
     expect(areContractionEquivalents('casa', 'carro')).toBe(false);
   });
 

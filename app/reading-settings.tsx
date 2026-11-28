@@ -172,6 +172,17 @@ export default function ReadingSettingsScreen() {
             onValueChange={(val) => updateReading({ horizontalMargin: val })}
           />
           <SliderRow
+            label="Posição da linha de leitura"
+            valueLabel={`${Math.round(reading.focusLinePosition * 100)}% do topo`}
+            value={reading.focusLinePosition}
+            minimumValue={0.12}
+            maximumValue={0.5}
+            step={0.02}
+            onValueChange={(val) =>
+              updateReading({ focusLinePosition: Number(val.toFixed(2)) })
+            }
+          />
+          <SliderRow
             label="Opacidade sobre a câmera"
             valueLabel={`${Math.round(reading.overlayOpacity * 100)}%`}
             value={reading.overlayOpacity}

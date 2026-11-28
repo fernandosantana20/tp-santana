@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   Alert,
+  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,6 +19,8 @@ import { createScript, listScripts } from '@/db/scriptsRepo';
 import { radii, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeContext';
 import { Script } from '@/types';
+
+const APP_LOGO = require('../../assets/icon.png');
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -76,11 +79,16 @@ export default function HomeScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={[styles.brandEyebrow, { color: colors.accent }]}>
-              TELEPROMPTER INTELIGENTE
-            </Text>
-            <Text style={[styles.brandTitle, { color: colors.text }]}>TP SANTANA</Text>
+          <View style={styles.brandRow}>
+            <View style={[styles.logoBadge, { borderColor: colors.borderStrong }]}>
+              <Image source={APP_LOGO} style={styles.logoImg} resizeMode="cover" />
+            </View>
+            <View>
+              <Text style={[styles.brandEyebrow, { color: colors.accent }]}>
+                TELEPROMPTER INTELIGENTE
+              </Text>
+              <Text style={[styles.brandTitle, { color: colors.text }]}>TP SANTANA</Text>
+            </View>
           </View>
           <Pressable
             onPress={() => router.push('/reading-settings')}
@@ -198,6 +206,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: spacing.lg,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  logoBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  logoImg: {
+    width: '100%',
+    height: '100%',
   },
   brandEyebrow: {
     fontSize: 11,

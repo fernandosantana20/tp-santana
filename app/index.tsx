@@ -1,10 +1,11 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { getDatabase } from '@/db/database';
 import { useSettings } from '@/store/SettingsContext';
 import { useTheme } from '@/theme/ThemeContext';
+
+const APP_LOGO = require('../assets/icon.png');
 
 export default function SplashScreenRoute() {
   const router = useRouter();
@@ -34,8 +35,8 @@ export default function SplashScreenRoute() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.bg }]}>
-      <View style={[styles.logoBox, { backgroundColor: colors.bgElevated, borderColor: colors.border }]}>
-        <Ionicons name="mic" size={38} color={colors.accent} />
+      <View style={[styles.logoFrame, { borderColor: colors.borderStrong }]}>
+        <Image source={APP_LOGO} style={styles.logoImage} resizeMode="cover" />
       </View>
       <Text style={[styles.brand, { color: colors.text }]}>TP SANTANA</Text>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
@@ -53,19 +54,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  logoBox: {
-    width: 82,
-    height: 82,
-    borderRadius: 24,
+  logoFrame: {
+    width: 108,
+    height: 108,
+    borderRadius: 26,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
+    overflow: 'hidden',
+    marginBottom: 22,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   brand: {
     fontSize: 28,
     fontWeight: '800',
-    letterSpacing: 2.2,
+    letterSpacing: 2.4,
   },
   subtitle: {
     fontSize: 14,

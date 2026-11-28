@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { radii, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeContext';
+import { lightTap, mediumTap, selectionTap } from '@/utils/haptics';
 
 interface PrompterControlsProps {
   isPlaying: boolean;
@@ -62,11 +63,28 @@ export function PrompterControls({
 
       {/* Primary transport controls */}
       <View style={styles.transportRow}>
-        <IconBtn icon="refresh" label="Reiniciar" onPress={onRestart} />
-        <IconBtn icon="play-back" label="-5" onPress={onRewind} />
+        <IconBtn
+          icon="refresh"
+          label="Reiniciar"
+          onPress={() => {
+            mediumTap();
+            onRestart();
+          }}
+        />
+        <IconBtn
+          icon="play-back"
+          label="-5"
+          onPress={() => {
+            lightTap();
+            onRewind();
+          }}
+        />
 
         <Pressable
-          onPress={onTogglePlay}
+          onPress={() => {
+            mediumTap();
+            onTogglePlay();
+          }}
           style={({ pressed }) => [
             styles.playButton,
             {
@@ -78,30 +96,55 @@ export function PrompterControls({
           <Ionicons name={isPlaying ? 'pause' : 'play'} size={24} color="#FFFFFF" />
         </Pressable>
 
-        <IconBtn icon="play-forward" label="+5" onPress={onForward} />
+        <IconBtn
+          icon="play-forward"
+          label="+5"
+          onPress={() => {
+            lightTap();
+            onForward();
+          }}
+        />
         <IconBtn
           icon={voiceSyncEnabled ? 'mic' : 'mic-off'}
           label="Voz"
           active={voiceSyncEnabled}
           activeColor={colors.success}
-          onPress={onToggleVoice}
+          onPress={() => {
+            selectionTap();
+            onToggleVoice();
+          }}
         />
       </View>
 
       {/* Secondary quick tools */}
       <View style={styles.toolsRow}>
         <View style={styles.fontGroup}>
-          <Pressable onPress={onDecreaseFont} style={styles.smallChip}>
+          <Pressable
+            onPress={() => {
+              lightTap();
+              onDecreaseFont();
+            }}
+            style={styles.smallChip}
+          >
             <Text style={styles.chipText}>A-</Text>
           </Pressable>
           <Text style={styles.fontValue}>{fontSize}</Text>
-          <Pressable onPress={onIncreaseFont} style={styles.smallChip}>
+          <Pressable
+            onPress={() => {
+              lightTap();
+              onIncreaseFont();
+            }}
+            style={styles.smallChip}
+          >
             <Text style={styles.chipText}>A+</Text>
           </Pressable>
         </View>
 
         <Pressable
-          onPress={onToggleMirrorH}
+          onPress={() => {
+            selectionTap();
+            onToggleMirrorH();
+          }}
           style={[
             styles.smallChip,
             mirrorHorizontal ? { backgroundColor: colors.primary } : undefined,
@@ -112,7 +155,10 @@ export function PrompterControls({
         </Pressable>
 
         <Pressable
-          onPress={onToggleMirrorV}
+          onPress={() => {
+            selectionTap();
+            onToggleMirrorV();
+          }}
           style={[
             styles.smallChip,
             mirrorVertical ? { backgroundColor: colors.primary } : undefined,
@@ -122,11 +168,23 @@ export function PrompterControls({
           <Text style={styles.chipText}>Esp. V</Text>
         </Pressable>
 
-        <Pressable onPress={onToggleOrientation} style={styles.smallChip}>
+        <Pressable
+          onPress={() => {
+            lightTap();
+            onToggleOrientation();
+          }}
+          style={styles.smallChip}
+        >
           <Ionicons name="phone-landscape-outline" size={14} color="#F8FAFC" />
         </Pressable>
 
-        <Pressable onPress={onOpenSettings} style={styles.smallChip}>
+        <Pressable
+          onPress={() => {
+            lightTap();
+            onOpenSettings();
+          }}
+          style={styles.smallChip}
+        >
           <Ionicons name="options-outline" size={15} color="#F8FAFC" />
         </Pressable>
       </View>
