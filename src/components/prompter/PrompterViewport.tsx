@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { resolveFontFamily } from '@/theme/tokens';
@@ -16,6 +17,10 @@ interface PrompterViewportProps {
   currentWordIndex: number;
   reading: ReadingSettings;
   overlayMode?: boolean;
+  /** True when recording with front camera in portrait: anchors reading line as close to the top lens as possible. */
+  frontCameraTopAnchor?: boolean;
+  /** Called when the user taps the viewport background (used to toggle clean HUD visibility). */
+  onBackgroundPress?: () => void;
   onSelectWord: (wordIndex: number) => void;
 }
 
@@ -29,8 +34,13 @@ export function PrompterViewport({
   currentWordIndex,
   reading,
   overlayMode = false,
+  frontCameraTopAnchor = false,
+  onBackgroundPress,
   onSelectWord,
 }: PrompterViewportProps) {
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
+  const isLandscape = winWidth > winHeight;
+
   const scrollRef = useRef<ScrollView | null>(null);
   const [viewportHeight, setViewportHeight] = useState(400);
   const [layoutVersion, setLayoutVersion] = useState(0);
@@ -40,20 +50,23 @@ export function PrompterViewport({
   const lastScrollTargetRef = useRef<number>(-1);
   const userDraggingRef = useRef(false);
 
-  // Keep the active reading line near the top so upcoming words remain clearly visible below
-  // and the speaker's eyes stay close to the top camera lens.
-  const effectiveFocusRatio = overlayMode
-    ? Math.min(reading.focusLinePosition, 0.18)
-    : Math.min(Math.max(reading.focusLinePosition, 0.12), 0.5);
+  const fontFamily = resolveFontFamily(reading.fontFamily);
+  const lineHeight = Math.round(reading.fontSize * reading.lineHeightMultiplier);
 
-  // If user still has old persisted 0.42 default, anchor near top (0.20) in fullscreen too
-  const normalizedFocusRatio =
-    Math.abs(effectiveFocusRatio - 0.42) < 0.005 ? 0.2 : effectiveFocusRatio;
-
-  const anchorY = Math.max(
-    overlayMode ? 18 : 72,
-    Math.round(viewportHeight * normalizedFocusRatio)
-  );
+  // Smart reading-line anchor positioning for the 2 distinct product modes:
+  // 1) Smartphone Camera Recording (overlayMode === true):
+  //    Pinned right at the very top so the speaker's eyes stay locked near the smartphone camera lens.
+  // 2) Dedicated Teleprompter Mode (overlayMode === false, used with external camera/rig):
+  //    Centered vertically in the middle of the screen (50%) in both landscape and portrait.
+  const anchorY = useMemo(() => {
+    if (overlayMode) {
+      if (frontCameraTopAnchor && !isLandscape) {
+        return 10;
+      }
+      return 14;
+    }
+    return Math.max(40, Math.round(viewportHeight * 0.5 - lineHeight * 0.5));
+  }, [frontCameraTopAnchor, isLandscape, lineHeight, overlayMode, viewportHeight]);
 
   const paragraphs = useMemo<ParagraphGroup[]>(() => {
     const map = new Map<number, ScriptToken[]>();
@@ -75,29 +88,39 @@ export function PrompterViewport({
     return map;
   }, [tokens]);
 
+  const getWordContentY = useCallback(
+    (index: number): number | null => {
+      const pIdx = tokenToParagraph[index];
+      if (pIdx === undefined) return null;
+      const pY = paragraphYRef.current[pIdx];
+      const wY = wordYInParagraphRef.current[index];
+      if (pY === undefined || wY === undefined) return null;
+      return pY + wY;
+    },
+    [tokenToParagraph]
+  );
+
   const scrollToCurrentWord = useCallback(
     (animated: boolean) => {
       if (userDraggingRef.current) return;
-      const pIdx = tokenToParagraph[currentWordIndex];
-      if (pIdx === undefined) return;
+      const currentY = getWordContentY(currentWordIndex);
+      if (currentY === null) return;
 
-      const pY = paragraphYRef.current[pIdx];
-      const wY = wordYInParagraphRef.current[currentWordIndex];
-      if (pY === undefined || wY === undefined) return;
-
-      // The inner width wrapper starts at y = anchorY (due to ScrollView paddingTop: anchorY).
-      // So the word's absolute Y in the ScrollView is (anchorY + pY + wY).
-      // Scrolling to (pY + wY) places the active word EXACTLY at anchorY (the top guide markers),
-      // moving the text UP immediately as each line is spoken while keeping upcoming lines visible below.
-      const desiredY = Math.max(0, pY + wY);
-
-      if (Math.abs(desiredY - lastScrollTargetRef.current) >= 4) {
+      const desiredY = Math.max(0, Math.round(currentY));
+      if (Math.abs(desiredY - lastScrollTargetRef.current) >= 2) {
         lastScrollTargetRef.current = desiredY;
         scrollRef.current?.scrollTo({ y: desiredY, animated });
       }
     },
-    [anchorY, currentWordIndex, tokenToParagraph]
+    [currentWordIndex, getWordContentY]
   );
+
+  // Re-sync scroll immediately whenever screen orientation or viewport dimensions change
+  useEffect(() => {
+    lastScrollTargetRef.current = -1;
+    const t = setTimeout(() => scrollToCurrentWord(false), 60);
+    return () => clearTimeout(t);
+  }, [winWidth, winHeight, anchorY, scrollToCurrentWord]);
 
   useEffect(() => {
     scrollToCurrentWord(true);
@@ -105,10 +128,9 @@ export function PrompterViewport({
 
   const handleViewportLayout = (e: LayoutChangeEvent) => {
     setViewportHeight(e.nativeEvent.layout.height);
+    lastScrollTargetRef.current = -1;
+    setLayoutVersion((v) => v + 1);
   };
-
-  const fontFamily = resolveFontFamily(reading.fontFamily);
-  const lineHeight = Math.round(reading.fontSize * reading.lineHeightMultiplier);
 
   const mirrorTransforms: ({ scaleX: number } | { scaleY: number })[] = [];
   if (reading.mirrorHorizontal) mirrorTransforms.push({ scaleX: -1 });
@@ -123,12 +145,12 @@ export function PrompterViewport({
       style={[styles.container, { backgroundColor: containerBg }]}
       onLayout={handleViewportLayout}
     >
-      {/* Top reading-line focal markers aligned with the active word */}
+      {/* Reading-line focal markers centered vertically on the active word line */}
       <View
         pointerEvents="none"
         style={[
           styles.focusGuideRow,
-          { top: anchorY + Math.round(lineHeight * 0.15) },
+          { top: anchorY + Math.max(0, Math.round((lineHeight - 24) / 2)) },
         ]}
       >
         <View style={[styles.focusMarker, { backgroundColor: reading.highlightColor }]} />
@@ -158,16 +180,19 @@ export function PrompterViewport({
           onScrollEndDrag={() => {
             setTimeout(() => {
               userDraggingRef.current = false;
-            }, 500);
+            }, 450);
           }}
           contentContainerStyle={{
             paddingTop: anchorY,
-            paddingBottom: Math.max(reading.verticalMargin, viewportHeight * 0.78),
+            paddingBottom: Math.max(reading.verticalMargin, viewportHeight * 0.8),
             paddingHorizontal: reading.horizontalMargin,
             alignItems: 'center',
           }}
         >
-          <View style={{ width: `${reading.textWidthPercent}%` }}>
+          <Pressable
+            onPress={onBackgroundPress}
+            style={{ width: `${reading.textWidthPercent}%` }}
+          >
             {paragraphs.map((group) => (
               <View
                 key={group.paragraphIndex}
@@ -180,7 +205,7 @@ export function PrompterViewport({
                     }
                   }
                 }}
-                style={[styles.paragraph, { marginBottom: Math.round(reading.fontSize * 0.72) }]}
+                style={[styles.paragraph, { marginBottom: Math.round(reading.fontSize * 0.68) }]}
               >
                 {group.tokens.map((token) => {
                   const isCurrent = token.index === currentWordIndex;
@@ -191,6 +216,9 @@ export function PrompterViewport({
                     <Pressable
                       key={token.index}
                       onPress={() => {
+                        if (onBackgroundPress) {
+                          onBackgroundPress();
+                        }
                         selectionTap();
                         onSelectWord(token.index);
                       }}
@@ -230,7 +258,7 @@ export function PrompterViewport({
                 })}
               </View>
             ))}
-          </View>
+          </Pressable>
         </ScrollView>
       </View>
     </View>

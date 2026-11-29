@@ -240,13 +240,13 @@ export function wordSimilarity(
 
   const maxLen = Math.max(spokenNorm.length, scriptNorm.length);
 
-  // Prefix bonus for streaming partial recognition (e.g., "apresenta" -> "apresentacao")
+  // Prefix bonus for streaming partial recognition (e.g., "apre" -> "apresentacao")
   if (
-    spokenNorm.length >= 4 &&
+    spokenNorm.length >= 3 &&
     scriptNorm.startsWith(spokenNorm) &&
-    spokenNorm.length / scriptNorm.length >= 0.6
+    spokenNorm.length / scriptNorm.length >= 0.45
   ) {
-    return { score: 0.86, strategy: 'fuzzy' };
+    return { score: 0.88, strategy: 'fuzzy' };
   }
 
   const dist = damerauLevenshtein(spokenNorm, scriptNorm);

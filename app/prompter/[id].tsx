@@ -86,15 +86,18 @@ export default function TeleprompterScreen() {
   const handleTogglePlay = useCallback(() => {
     if (session.isPlaying) {
       void session.pause();
+      setControlsVisible(true);
     } else if (reading.countdownSeconds > 0) {
       setCountdownVisible(true);
     } else {
+      setControlsVisible(false);
       void session.start();
     }
   }, [reading.countdownSeconds, session]);
 
   const handleCountdownComplete = useCallback(() => {
     setCountdownVisible(false);
+    setControlsVisible(false);
     void session.start();
   }, [session]);
 
@@ -126,73 +129,84 @@ export default function TeleprompterScreen() {
         tokens={session.tokens}
         currentWordIndex={session.currentWordIndex}
         reading={reading}
-        onSelectWord={(idx) => session.jumpToWord(idx)}
+        onBackgroundPress={() => {
+          if (!controlsVisible) {
+            lightTap();
+            setControlsVisible(true);
+          }
+        }}
+        onSelectWord={(idx) => {
+          if (!controlsVisible) {
+            lightTap();
+            setControlsVisible(true);
+            return;
+          }
+          session.jumpToWord(idx);
+        }}
       />
 
-      {/* Top HUD (never mirrored) */}
-      <SafeAreaView style={styles.topOverlay} pointerEvents="box-none">
-        <View style={styles.topRow}>
-          <Pressable
-            onPress={async () => {
-              await session.pause();
-              router.back();
-            }}
-            style={styles.hudBtn}
-          >
-            <Ionicons name="arrow-back" size={20} color="#F8FAFC" />
-          </Pressable>
-
-          <View style={styles.centerHud}>
-            <VoiceStatusPill
-              voiceSyncEnabled={session.voiceSyncEnabled}
-              isPlaying={session.isPlaying}
-              status={session.speechStatus}
-            />
-            {session.tokens.length > 0 ? (
-              <Text style={styles.remainingText}>
-                {Math.max(0, session.tokens.length - session.currentWordIndex - 1)} pal. ·{' '}
-                {formatDuration(
-                  estimateReadingSeconds(
-                    Math.max(0, session.tokens.length - session.currentWordIndex - 1),
-                    reading.auxiliarySpeedWpm
-                  )
-                )}
-              </Text>
-            ) : null}
-          </View>
-
-          <View style={styles.topRightGroup}>
+      {/* Top HUD (hidden automatically during active reading for distraction-free focus) */}
+      {controlsVisible ? (
+        <SafeAreaView style={styles.topOverlay} pointerEvents="box-none">
+          <View style={styles.topRow}>
             <Pressable
-              onPress={() => {
-                void session.pause();
-                router.replace(`/record/${script.id}`);
+              onPress={async () => {
+                await session.pause();
+                router.back();
               }}
-              style={[styles.hudBtn, { backgroundColor: 'rgba(239, 68, 68, 0.85)' }]}
-            >
-              <Ionicons name="videocam" size={18} color="#FFFFFF" />
-            </Pressable>
-            <Pressable
-              onPress={() => setControlsVisible((v) => !v)}
               style={styles.hudBtn}
             >
-              <Ionicons
-                name={controlsVisible ? 'eye-off-outline' : 'eye-outline'}
-                size={18}
-                color="#F8FAFC"
-              />
+              <Ionicons name="arrow-back" size={20} color="#F8FAFC" />
             </Pressable>
-          </View>
-        </View>
 
-        {session.speechStatus.lastError ? (
-          <View style={styles.errorBanner}>
-            <Ionicons name="warning-outline" size={14} color="#FDE68A" />
-            <Text style={styles.errorText} numberOfLines={2}>
-              {session.speechStatus.lastError}
-            </Text>
+            <View style={styles.centerHud}>
+              <VoiceStatusPill
+                voiceSyncEnabled={session.voiceSyncEnabled}
+                isPlaying={session.isPlaying}
+                status={session.speechStatus}
+              />
+              {session.tokens.length > 0 ? (
+                <Text style={styles.remainingText}>
+                  {Math.max(0, session.tokens.length - session.currentWordIndex - 1)} pal. ·{' '}
+                  {formatDuration(
+                    estimateReadingSeconds(
+                      Math.max(0, session.tokens.length - session.currentWordIndex - 1),
+                      reading.auxiliarySpeedWpm
+                    )
+                  )}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.topRightGroup}>
+              <Pressable
+                onPress={() => {
+                  void session.pause();
+                  router.replace(`/record/${script.id}`);
+                }}
+                style={[styles.hudBtn, { backgroundColor: 'rgba(239, 68, 68, 0.85)' }]}
+              >
+                <Ionicons name="videocam" size={18} color="#FFFFFF" />
+              </Pressable>
+              <Pressable
+                onPress={() => setControlsVisible(false)}
+                style={styles.hudBtn}
+              >
+                <Ionicons name="eye-off-outline" size={18} color="#F8FAFC" />
+              </Pressable>
+            </View>
           </View>
-        ) : null}
-      </SafeAreaView>
+
+          {session.speechStatus.lastError ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="warning-outline" size={14} color="#FDE68A" />
+              <Text style={styles.errorText} numberOfLines={2}>
+                {session.speechStatus.lastError}
+              </Text>
+            </View>
+          ) : null}
+        </SafeAreaView>
+      ) : null}
 
       {/* Bottom Controls (never mirrored) */}
       {controlsVisible ? (

@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView } from 'expo-camera';
 import { useKeepAwake } from 'expo-keep-awake';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -43,6 +43,7 @@ export default function VideoRecordScreen() {
 
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { settings, updateGeneral, updateReading } = useSettings();
   const { reading, general } = settings;
@@ -62,6 +63,7 @@ export default function VideoRecordScreen() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingMs, setRecordingMs] = useState(0);
   const [countdownVisible, setCountdownVisible] = useState(false);
+  const [hudVisible, setHudVisible] = useState(true);
   const [prompterCollapsed, setPrompterCollapsed] = useState(false);
   const [overlaySizeIdx, setOverlaySizeIdx] = useState(1);
   const [isLandscape, setIsLandscape] = useState(
@@ -134,6 +136,7 @@ export default function VideoRecordScreen() {
   const beginCapture = useCallback(async () => {
     if (!cameraRef.current || !script) return;
     setIsRecording(true);
+    setHudVisible(false); // Hide all chrome once recording starts so only text remains
     startTimer();
 
     // Start speech-synchronized teleprompter simultaneously with camera capture
@@ -146,6 +149,7 @@ export default function VideoRecordScreen() {
 
       const elapsedMs = stopTimer();
       setIsRecording(false);
+      setHudVisible(true);
       await session.pause();
 
       if (result?.uri) {
@@ -163,6 +167,7 @@ export default function VideoRecordScreen() {
     } catch (err) {
       stopTimer();
       setIsRecording(false);
+      setHudVisible(true);
       await session.pause();
       Alert.alert(
         'Erro na gravação',
@@ -272,97 +277,130 @@ export default function VideoRecordScreen() {
         videoQuality={toExpoCameraVideoQuality(quality)}
       />
 
-      {/* Top HUD */}
-      <SafeAreaView style={styles.topHud} pointerEvents="box-none">
-        <View style={styles.topRow}>
-          <Pressable
-            onPress={() => {
-              if (isRecording) {
-                Alert.alert(
-                  'Gravação em andamento',
-                  'Deseja encerrar e salvar a gravação atual?',
-                  [
-                    { text: 'Continuar gravando', style: 'cancel' },
-                    {
-                      text: 'Encerrar e salvar',
-                      style: 'destructive',
-                      onPress: () => cameraRef.current?.stopRecording(),
-                    },
-                  ]
-                );
-                return;
-              }
-              lightTap();
-              void session.pause();
-              router.back();
-            }}
-            style={styles.hudBtn}
-          >
-            <Ionicons name="close" size={22} color="#FFFFFF" />
-          </Pressable>
+      {/* Fullscreen tap target to bring HUD controls back when hidden during recording */}
+      {!hudVisible ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            lightTap();
+            setHudVisible(true);
+          }}
+        />
+      ) : null}
 
-          <View style={styles.centerTopStack}>
-            {isRecording ? (
-              <View style={styles.recPill}>
-                <View style={styles.recDot} />
-                <Text style={styles.recTime}>{formatRecordingTimer(recordingMs)}</Text>
-              </View>
-            ) : null}
-            <VoiceStatusPill
-              voiceSyncEnabled={session.voiceSyncEnabled}
-              isPlaying={session.isPlaying}
-              status={session.speechStatus}
-            />
-          </View>
-
-          <View style={styles.topRight}>
-            <Pressable onPress={cycleQuality} style={styles.badgeBtn}>
-              <Text style={styles.badgeText}>
-                {quality.toUpperCase()} · {general.videoFps}
-              </Text>
-            </Pressable>
+      {/* Top HUD (auto-hides once recording starts so nothing distracts the speaker) */}
+      {hudVisible ? (
+        <SafeAreaView style={styles.topHud} pointerEvents="box-none">
+          <View style={styles.topRow}>
             <Pressable
-              onPress={() => setPrompterCollapsed((v) => !v)}
+              onPress={() => {
+                if (isRecording) {
+                  Alert.alert(
+                    'Gravação em andamento',
+                    'Deseja encerrar e salvar a gravação atual?',
+                    [
+                      { text: 'Continuar gravando', style: 'cancel' },
+                      {
+                        text: 'Encerrar e salvar',
+                        style: 'destructive',
+                        onPress: () => cameraRef.current?.stopRecording(),
+                      },
+                    ]
+                  );
+                  return;
+                }
+                lightTap();
+                void session.pause();
+                router.back();
+              }}
               style={styles.hudBtn}
             >
-              <Ionicons
-                name={prompterCollapsed ? 'chevron-down' : 'chevron-up'}
-                size={18}
-                color="#FFFFFF"
-              />
+              <Ionicons name="close" size={22} color="#FFFFFF" />
             </Pressable>
-          </View>
-        </View>
-      </SafeAreaView>
 
-      {/* Translucent Teleprompter Overlay (NOT burned into the recorded video) */}
+            <View style={styles.centerTopStack}>
+              {isRecording ? (
+                <View style={styles.recPill}>
+                  <View style={styles.recDot} />
+                  <Text style={styles.recTime}>{formatRecordingTimer(recordingMs)}</Text>
+                </View>
+              ) : null}
+              <VoiceStatusPill
+                voiceSyncEnabled={session.voiceSyncEnabled}
+                isPlaying={session.isPlaying}
+                status={session.speechStatus}
+              />
+            </View>
+
+            <View style={styles.topRight}>
+              <Pressable onPress={cycleQuality} style={styles.badgeBtn}>
+                <Text style={styles.badgeText}>
+                  {quality.toUpperCase()} · {general.videoFps}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setPrompterCollapsed((v) => !v)}
+                style={styles.hudBtn}
+              >
+                <Ionicons
+                  name={prompterCollapsed ? 'chevron-down' : 'chevron-up'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+              </Pressable>
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : null}
+
+      {/* Translucent Teleprompter Overlay — hugs the top edge near the front camera lens when HUD is hidden */}
       {!prompterCollapsed ? (
         <View
           style={[
             styles.prompterOverlayBox,
-            { height: OVERLAY_SIZES[overlaySizeIdx]?.height ?? '45%' },
+            {
+              top: hudVisible ? Math.max(108, insets.top + 58) : Math.max(4, insets.top + 2),
+              height: OVERLAY_SIZES[overlaySizeIdx]?.height ?? '45%',
+            },
           ]}
         >
-          <View style={styles.overlayProgressTrack}>
-            <View
-              style={[
-                styles.overlayProgressFill,
-                { width: `${Math.round(Math.max(0, Math.min(1, session.progress)) * 100)}%` },
-              ]}
-            />
-          </View>
+          {hudVisible ? (
+            <View style={styles.overlayProgressTrack}>
+              <View
+                style={[
+                  styles.overlayProgressFill,
+                  { width: `${Math.round(Math.max(0, Math.min(1, session.progress)) * 100)}%` },
+                ]}
+              />
+            </View>
+          ) : null}
           <PrompterViewport
             tokens={session.tokens}
             currentWordIndex={session.currentWordIndex}
             reading={reading}
             overlayMode
-            onSelectWord={(idx) => session.jumpToWord(idx)}
+            frontCameraTopAnchor={facing === 'front'}
+            onBackgroundPress={() => {
+              if (!hudVisible) {
+                lightTap();
+                setHudVisible(true);
+              }
+            }}
+            onSelectWord={(idx) => {
+              if (!hudVisible) {
+                lightTap();
+                setHudVisible(true);
+                return;
+              }
+              session.jumpToWord(idx);
+            }}
           />
         </View>
       ) : null}
 
-      {/* Bottom Camera & Prompter Controls */}
-      <SafeAreaView edges={['bottom']} style={styles.bottomHud} pointerEvents="box-none">
+      {/* Bottom Camera & Prompter Controls (auto-hides during recording, returns on tap) */}
+      {hudVisible ? (
+        <SafeAreaView edges={['bottom']} style={styles.bottomHud} pointerEvents="box-none">
         <View style={styles.quickStrip}>
           <Pressable
             onPress={() => {
@@ -490,7 +528,8 @@ export default function VideoRecordScreen() {
             </Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+        </SafeAreaView>
+      ) : null}
 
       <CountdownOverlay
         seconds={reading.countdownSeconds}
