@@ -40,7 +40,7 @@ function RootNavigator() {
         <Stack.Screen name="script/new" options={{ presentation: 'card' }} />
         <Stack.Screen name="script/[id]" options={{ presentation: 'card' }} />
         <Stack.Screen name="reading-settings" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="import-batch" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="import-batch" options={{ presentation: 'card' }} />
         <Stack.Screen name="prompter/[id]" options={{ gestureEnabled: false }} />
         <Stack.Screen name="record/[id]" options={{ gestureEnabled: false }} />
         <Stack.Screen name="recording/[id]" options={{ presentation: 'card' }} />

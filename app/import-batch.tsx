@@ -41,6 +41,7 @@ export default function BatchImportScreen() {
   const [splitMode, setSplitMode] = useState<SplitMode>('auto');
   const [category, setCategory] = useState<string>('Geral');
   const [candidates, setCandidates] = useState<SplitScriptCandidate[]>([]);
+  const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const runSplit = (text: string, mode: SplitMode, baseTitle: string) => {
@@ -49,7 +50,9 @@ export default function BatchImportScreen() {
   };
 
   const handlePickFile = async () => {
+    if (importing) return;
     lightTap();
+    setImporting(true);
     try {
       const doc = await pickAndImportDocument();
       if (!doc) return;
@@ -61,6 +64,8 @@ export default function BatchImportScreen() {
         'Erro ao importar arquivo',
         err instanceof Error ? err.message : 'Não foi possível ler o documento.'
       );
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -153,8 +158,9 @@ export default function BatchImportScreen() {
       {/* Source buttons */}
       <View style={styles.sourceRow}>
         <AppButton
-          label="PDF / DOCX / TXT"
+          label={importing ? 'Lendo...' : 'PDF / DOCX / TXT'}
           icon="document-attach-outline"
+          loading={importing}
           onPress={() => void handlePickFile()}
           style={{ flex: 1 }}
         />
@@ -162,6 +168,7 @@ export default function BatchImportScreen() {
           label="Colar Texto"
           variant="secondary"
           icon="clipboard-outline"
+          disabled={importing}
           onPress={() => void handlePasteBatch()}
           style={{ flex: 1 }}
         />
