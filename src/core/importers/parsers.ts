@@ -132,7 +132,11 @@ export function extractTextFromPdfBytes(bytes: Uint8Array): string {
       }
       const inflated = inflateSync(buf);
       const text = decodeUtf8(inflated);
-      collected.push(...extractPdfTextOperators(text));
+      const ops = extractPdfTextOperators(text);
+      if (ops.length > 0) {
+        if (collected.length > 0) collected.push('\f');
+        collected.push(...ops);
+      }
     } catch {
       // Not a FlateDecode text stream
     }

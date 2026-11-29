@@ -108,6 +108,16 @@ export default function ScriptsLibraryScreen() {
         <Text style={[styles.title, { color: colors.text }]}>Roteiros</Text>
         <View style={styles.headerActions}>
           <Pressable
+            onPress={() => router.push('/import-batch')}
+            style={[
+              styles.batchBtn,
+              { backgroundColor: colors.bgElevated, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons name="layers-outline" size={17} color={colors.accent} />
+            <Text style={[styles.batchBtnText, { color: colors.text }]}>Lote</Text>
+          </Pressable>
+          <Pressable
             onPress={() => void handleImport()}
             style={[
               styles.iconBtn,
@@ -235,6 +245,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  batchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    height: 40,
+    borderRadius: radii.md,
+    borderWidth: 1,
+  },
+  batchBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   addBtn: {
     flexDirection: 'row',

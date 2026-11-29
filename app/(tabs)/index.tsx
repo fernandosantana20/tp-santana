@@ -142,7 +142,7 @@ export default function HomeScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => void handleQuickImport()}
+            onPress={() => router.push('/import-batch')}
             style={({ pressed }) => [
               styles.quickSecondary,
               {
@@ -152,9 +152,9 @@ export default function HomeScreen() {
               },
             ]}
           >
-            <Ionicons name="cloud-upload-outline" size={20} color={colors.accent} />
+            <Ionicons name="layers-outline" size={20} color={colors.accent} />
             <Text style={[styles.quickSecondaryText, { color: colors.text }]}>
-              Importar TXT/PDF/DOCX
+              Importar Lote (PDF)
             </Text>
           </Pressable>
         </View>
