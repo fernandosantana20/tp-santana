@@ -48,4 +48,23 @@ Fala pessoal, dica rápida número dois para manter o contato visual com a lente
     expect(items[0]?.wordCount).toBeGreaterThan(5);
     expect(items[1]?.wordCount).toBeGreaterThan(5);
   });
+
+  test('handles agency PDFs with ordinal REELS headings and merges consecutive pages of the same Reel', () => {
+    const doc = [
+      'ROTEIRO',
+      '. 1º REELS .\nHormônios não são assunto apenas da menopausa.\nTAKE 1\nSe você acha que só precisa prestar atenção nos seus hormônios...',
+      '. 2º REELS .\nPor que copiar o tratamento da sua amiga pode não funcionar?\nTAKE 1\nEu escuto isso no consultório mais do que você imagina.\nObjetivo: Reforçar a importância da individualização.',
+      '. 2º REELS .\nPor que copiar o tratamento da sua amiga pode não funcionar?\nTAKE 6\nEntão use a experiência da sua amiga para começar uma conversa.\nObjetivo: Reforçar a importância da individualização.',
+      '. 3º REELS .\n3 situações em que o desconforto íntimo atrapalha sua rotina.\nTAKE 1\nPrimeira: durante os exercícios físicos.',
+      'GRIVO marketing',
+    ].join('\n\f\n');
+
+    const items = splitMultiScriptDocument(doc, 'auto', 'Reels');
+    expect(items).toHaveLength(3);
+    expect(items[0]?.title).toContain('1º REELS');
+    expect(items[1]?.title).toContain('2º REELS');
+    expect(items[1]?.content).toContain('TAKE 1');
+    expect(items[1]?.content).toContain('TAKE 6');
+    expect(items[2]?.title).toContain('3º REELS');
+  });
 });

@@ -1,3 +1,4 @@
+import { NativeModules, Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import {
@@ -5,6 +6,10 @@ import {
   extractTextFromDocxBytes,
   extractTextFromPdfBytes,
 } from './parsers';
+
+const NativePdfExtractor = NativeModules.PdfTextExtractor as
+  | { extractText: (uri: string) => Promise<string> }
+  | undefined;
 
 export { extractTextFromDocxBytes, extractTextFromPdfBytes } from './parsers';
 
@@ -51,6 +56,26 @@ export async function pickAndImportDocument(): Promise<ImportedDocument | null> 
     return { title, content: content.trim(), format: 'txt' };
   }
 
+  if (lower.endsWith('.pdf')) {
+    // On iOS, use Apple PDFKit natively on a background thread (instant even for 50MB Canva PDFs)
+    if (Platform.OS === 'ios' && NativePdfExtractor?.extractText) {
+      const nativeText = await NativePdfExtractor.extractText(asset.uri);
+      if (nativeText && nativeText.trim()) {
+        return { title, content: nativeText.trim(), format: 'pdf' };
+      }
+      throw new Error(
+        'Este PDF não contém texto selecionável (pode ser apenas imagens). Tente exportar como DOCX ou copiar e colar o texto.'
+      );
+    }
+
+    const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const bytes = decodeBase64ToBytes(base64);
+    const content = extractTextFromPdfBytes(bytes);
+    return { title, content, format: 'pdf' };
+  }
+
   const base64 = await FileSystem.readAsStringAsync(asset.uri, {
     encoding: FileSystem.EncodingType.Base64,
   });
@@ -59,11 +84,6 @@ export async function pickAndImportDocument(): Promise<ImportedDocument | null> 
   if (lower.endsWith('.docx')) {
     const content = extractTextFromDocxBytes(bytes);
     return { title, content, format: 'docx' };
-  }
-
-  if (lower.endsWith('.pdf')) {
-    const content = extractTextFromPdfBytes(bytes);
-    return { title, content, format: 'pdf' };
   }
 
   // Fallback: attempt UTF-8 read for unknown text-like extensions
