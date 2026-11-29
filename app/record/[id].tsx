@@ -285,7 +285,11 @@ export default function VideoRecordScreen() {
             lightTap();
             setHudVisible(true);
           }}
-        />
+        >
+          {isRecording ? (
+            <View style={[styles.stealthRecDot, { top: Math.max(12, insets.top + 4) }]} />
+          ) : null}
+        </Pressable>
       ) : null}
 
       {/* Top HUD (auto-hides once recording starts so nothing distracts the speaker) */}
@@ -333,11 +337,23 @@ export default function VideoRecordScreen() {
             </View>
 
             <View style={styles.topRight}>
-              <Pressable onPress={cycleQuality} style={styles.badgeBtn}>
-                <Text style={styles.badgeText}>
-                  {quality.toUpperCase()} · {general.videoFps}
-                </Text>
-              </Pressable>
+              {isRecording ? (
+                <Pressable
+                  onPress={() => {
+                    lightTap();
+                    setHudVisible(false);
+                  }}
+                  style={styles.hudBtn}
+                >
+                  <Ionicons name="eye-off-outline" size={18} color="#FFFFFF" />
+                </Pressable>
+              ) : (
+                <Pressable onPress={cycleQuality} style={styles.badgeBtn}>
+                  <Text style={styles.badgeText}>
+                    {quality.toUpperCase()} · {general.videoFps}
+                  </Text>
+                </Pressable>
+              )}
               <Pressable
                 onPress={() => setPrompterCollapsed((v) => !v)}
                 style={styles.hudBtn}
@@ -599,6 +615,16 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
   },
   recDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF' },
+  stealthRecDot: {
+    position: 'absolute',
+    right: 16,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#EF4444',
+    opacity: 0.9,
+    zIndex: 30,
+  },
   recTime: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
   centerTopStack: { alignItems: 'center', gap: 5 },
   overlayProgressTrack: {

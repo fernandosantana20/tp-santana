@@ -52,6 +52,13 @@ export function PrompterViewport({
 
   const fontFamily = resolveFontFamily(reading.fontFamily);
   const lineHeight = Math.round(reading.fontSize * reading.lineHeightMultiplier);
+  const baseFontWeight: '400' | '600' | '800' =
+    reading.fontWeight === 'regular'
+      ? '400'
+      : reading.fontWeight === 'bold'
+        ? '800'
+        : '600';
+  const guideThickness = Math.max(0, Math.min(4, reading.guideLineThickness ?? 1));
 
   // Smart reading-line anchor positioning for the 2 distinct product modes:
   // 1) Smartphone Camera Recording (overlayMode === true):
@@ -154,12 +161,20 @@ export function PrompterViewport({
         ]}
       >
         <View style={[styles.focusMarker, { backgroundColor: reading.highlightColor }]} />
-        <View
-          style={[
-            styles.focusLineHair,
-            { backgroundColor: reading.highlightColor },
-          ]}
-        />
+        {guideThickness > 0 ? (
+          <View
+            style={[
+              styles.focusLineHair,
+              {
+                height: guideThickness,
+                opacity: Math.min(0.45, 0.14 + guideThickness * 0.08),
+                backgroundColor: reading.highlightColor,
+              },
+            ]}
+          />
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
         <View style={[styles.focusMarker, { backgroundColor: reading.highlightColor }]} />
       </View>
 
@@ -246,7 +261,7 @@ export function PrompterViewport({
                           fontSize: reading.fontSize,
                           lineHeight,
                           fontFamily,
-                          fontWeight: isCurrent ? '800' : isNext ? '700' : '500',
+                          fontWeight: isCurrent ? '900' : isNext ? '700' : baseFontWeight,
                           color: isCurrent ? reading.highlightColor : reading.textColor,
                           opacity: isPast ? 0.28 : isNext ? 1 : 0.92,
                         }}

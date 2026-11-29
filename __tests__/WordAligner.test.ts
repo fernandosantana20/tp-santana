@@ -91,13 +91,17 @@ describe('WordAligner', () => {
     expect(aligner.getCurrentIndex()).toBeGreaterThanOrEqual(respirarIdx - 1);
   });
 
-  test('supports manual repositioning and reset', () => {
+  test('supports manual repositioning and reset without stale history interference', () => {
     const aligner = new WordAligner(SAMPLE_SCRIPT);
+    aligner.processTranscript('olá pessoal sejam muito', true);
+
     const manual = aligner.setPosition(15);
     expect(manual.strategy).toBe('manual');
     expect(aligner.getCurrentIndex()).toBe(15);
 
     aligner.reset();
     expect(aligner.getCurrentIndex()).toBe(0);
+    const u = aligner.processTranscript('olá pessoal', true);
+    expect(u?.wordIndex).toBe(1);
   });
 });

@@ -18,7 +18,7 @@ import {
   spacing,
 } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeContext';
-import { FontFamilyOption } from '@/types';
+import { FontFamilyOption, FontWeightOption } from '@/types';
 
 export default function ReadingSettingsScreen() {
   const router = useRouter();
@@ -53,6 +53,20 @@ export default function ReadingSettingsScreen() {
           },
         ]}
       >
+        {(reading.guideLineThickness ?? 1) > 0 ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: 16,
+              right: 16,
+              top: '50%',
+              height: reading.guideLineThickness ?? 1,
+              backgroundColor: reading.highlightColor,
+              opacity: Math.min(0.45, 0.14 + (reading.guideLineThickness ?? 1) * 0.08),
+            }}
+          />
+        ) : null}
         <View
           style={[
             {
@@ -68,6 +82,12 @@ export default function ReadingSettingsScreen() {
               fontSize: Math.min(reading.fontSize, 36),
               lineHeight: Math.round(Math.min(reading.fontSize, 36) * reading.lineHeightMultiplier),
               fontFamily: previewFontFamily,
+              fontWeight:
+                reading.fontWeight === 'regular'
+                  ? '400'
+                  : reading.fontWeight === 'bold'
+                    ? '800'
+                    : '600',
               color: reading.textColor,
             }}
           >
@@ -172,15 +192,27 @@ export default function ReadingSettingsScreen() {
             onValueChange={(val) => updateReading({ horizontalMargin: val })}
           />
           <SliderRow
-            label="Posição da linha de leitura"
-            valueLabel={`${Math.round(reading.focusLinePosition * 100)}% do topo`}
-            value={reading.focusLinePosition}
-            minimumValue={0.12}
-            maximumValue={0.5}
-            step={0.02}
-            onValueChange={(val) =>
-              updateReading({ focusLinePosition: Number(val.toFixed(2)) })
+            label="Espessura da linha guia"
+            valueLabel={
+              (reading.guideLineThickness ?? 1) === 0
+                ? 'Oculta'
+                : `${reading.guideLineThickness ?? 1} px`
             }
+            value={reading.guideLineThickness ?? 1}
+            minimumValue={0}
+            maximumValue={4}
+            step={1}
+            onValueChange={(val) => updateReading({ guideLineThickness: val })}
+          />
+          <SegmentedRow<FontWeightOption>
+            label="Espessura do texto (peso da fonte)"
+            value={reading.fontWeight ?? 'medium'}
+            options={[
+              { label: 'Fina', value: 'regular' },
+              { label: 'Média', value: 'medium' },
+              { label: 'Forte', value: 'bold' },
+            ]}
+            onChange={(val) => updateReading({ fontWeight: val })}
           />
           <SliderRow
             label="Opacidade sobre a câmera"

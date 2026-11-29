@@ -107,6 +107,7 @@ export class WordAligner {
     this.currentIndex = this.clampIndex(index);
     this.consecutiveMisses = 0;
     this.lastPartialTokens = [];
+    this.recentSpokenHistory = [];
     return {
       wordIndex: this.currentIndex,
       confidence: 1,

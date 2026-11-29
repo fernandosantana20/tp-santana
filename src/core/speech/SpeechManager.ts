@@ -31,6 +31,7 @@ export class SpeechManager {
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private silencePollTimer: ReturnType<typeof setInterval> | null = null;
   private consecutiveRestarts = 0;
+  private sessionGeneration = 0;
 
   constructor(
     engine: ISpeechRecognitionEngine,
@@ -88,6 +89,7 @@ export class SpeechManager {
 
   public async pauseManual(): Promise<void> {
     this.shouldBeRunning = false;
+    this.sessionGeneration++;
     this.clearTimers();
     await this.engine.stop();
     this.isSpeaking = false;
@@ -97,6 +99,7 @@ export class SpeechManager {
 
   public async stop(): Promise<void> {
     this.shouldBeRunning = false;
+    this.sessionGeneration++;
     this.clearTimers();
     await this.engine.abort();
     this.isSpeaking = false;
@@ -106,10 +109,17 @@ export class SpeechManager {
 
   private async launchEngineSession(): Promise<void> {
     if (!this.shouldBeRunning || !this.lastOptions) return;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+
+    const gen = ++this.sessionGeneration;
 
     try {
       await this.engine.start(this.lastOptions, {
         onTranscript: (event) => {
+          if (gen !== this.sessionGeneration || !this.shouldBeRunning) return;
           this.consecutiveRestarts = 0;
           const vadState = this.vad.notifySpeechTranscript(event.timestamp);
           this.isSpeaking = vadState.isSpeaking;
@@ -119,6 +129,7 @@ export class SpeechManager {
           this.listeners.onTranscript(event);
         },
         onVolumeChange: (normalized) => {
+          if (gen !== this.sessionGeneration || !this.shouldBeRunning) return;
           const vadState = this.vad.pushAudioLevel(normalized, Date.now());
           this.audioLevel = vadState.audioLevel;
           this.isSpeaking = vadState.isSpeaking;
@@ -129,6 +140,7 @@ export class SpeechManager {
           }
         },
         onSpeechStart: () => {
+          if (gen !== this.sessionGeneration || !this.shouldBeRunning) return;
           this.vad.notifySpeechTranscript(Date.now());
           this.isSpeaking = true;
           this.setState('speaking');
@@ -137,12 +149,11 @@ export class SpeechManager {
           // Wait for pauseToleranceMs via silence monitor before marking paused_silence
         },
         onSessionEnd: () => {
-          if (this.shouldBeRunning) {
-            this.scheduleRestart(220);
-          }
+          if (gen !== this.sessionGeneration || !this.shouldBeRunning) return;
+          this.scheduleRestart(220);
         },
         onError: (code, message, recoverable) => {
-          if (!this.shouldBeRunning) return;
+          if (gen !== this.sessionGeneration || !this.shouldBeRunning) return;
           if (code === 'no-speech' || code === 'speech-timeout') {
             // Normal during pauses — silently renew recognition session
             this.setState('paused_silence');

@@ -12,6 +12,8 @@ export type RecognitionSensitivity = 'low' | 'balanced' | 'high';
 
 export type FontFamilyOption = 'system' | 'sans' | 'serif' | 'mono';
 
+export type FontWeightOption = 'regular' | 'medium' | 'bold';
+
 export interface Script {
   id: string;
   title: string;
@@ -58,6 +60,8 @@ export interface ReadingSettings {
   horizontalMargin: number; // 8 - 64
   verticalMargin: number; // 16 - 96
   fontFamily: FontFamilyOption;
+  fontWeight: FontWeightOption;
+  guideLineThickness: number; // 0 - 4 px (0 = oculta, 1 = fina, 2 = média, 3-4 = grossa)
   textColor: string;
   highlightColor: string;
   highlightBgColor: string;

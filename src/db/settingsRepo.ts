@@ -8,6 +8,8 @@ export const DEFAULT_READING_SETTINGS: ReadingSettings = {
   horizontalMargin: 20,
   verticalMargin: 32,
   fontFamily: 'system',
+  fontWeight: 'medium',
+  guideLineThickness: 1,
   textColor: '#F8FAFC',
   highlightColor: '#38BDF8',
   highlightBgColor: 'rgba(56, 189, 248, 0.22)',
