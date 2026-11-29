@@ -102,6 +102,9 @@ export interface ScriptToken {
   lineBreakAfter: boolean;
   charStart: number;
   charEnd: number;
+  isHeading?: boolean;
+  isBold?: boolean;
+  customColor?: string;
 }
 
 export interface AlignmentUpdate {

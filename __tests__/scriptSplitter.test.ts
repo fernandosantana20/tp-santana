@@ -1,3 +1,4 @@
+import { tokenizeScript } from '@/core/alignment/tokenizer';
 import { splitMultiScriptDocument } from '@/core/importers/scriptSplitter';
 
 describe('Multi-Script Batch Splitter', () => {
@@ -59,12 +60,38 @@ Fala pessoal, dica rápida número dois para manter o contato visual com a lente
       'GRIVO marketing',
     ].join('\n\f\n');
 
-    const items = splitMultiScriptDocument(doc, 'auto', 'Reels');
+    const items = splitMultiScriptDocument(doc, 'auto', 'Reels', true);
     expect(items).toHaveLength(3);
     expect(items[0]?.title).toContain('1º REELS');
     expect(items[1]?.title).toContain('2º REELS');
-    expect(items[1]?.content).toContain('TAKE 1');
-    expect(items[1]?.content).toContain('TAKE 6');
+    expect(items[1]?.content).not.toContain('TAKE 1');
+    expect(items[1]?.content).toContain('consultório');
+    expect(items[1]?.content).toContain('experiência da sua amiga');
     expect(items[2]?.title).toContain('3º REELS');
+  });
+
+  test('merges Canva multi-page Reels by identical Objetivo even when REELS header is an image', () => {
+    const canvaPdf = [
+      'TAKE 1\n“Eu escuto isso no consultório mais do que você imagina.”\nPor que copiar o tratamento da sua amiga pode não funcionar?\nObjetivo: Reforçar a importância da individualização no tratamento hormonal.',
+      'TAKE 6\n“Então use a experiência da sua amiga para começar uma conversa.”\nPor que copiar o tratamento da sua amiga pode não funcionar?\nObjetivo: Reforçar a importância da individualização no tratamento hormonal.',
+      'TAKE 1\n“3 situações em que o desconforto íntimo atrapalha sua rotina.”\nObjetivo: Mostrar que o desconforto impacta atividades do dia a dia.',
+    ].join('\n\f\n');
+
+    const items = splitMultiScriptDocument(canvaPdf, 'auto', 'Reels', true);
+    expect(items).toHaveLength(2);
+    expect(items[0]?.content).toContain('consultório');
+    expect(items[0]?.content).toContain('experiência da sua amiga');
+    expect(items[0]?.content).not.toContain('TAKE 1');
+    expect(items[0]?.content).not.toContain('Objetivo:');
+  });
+
+  test('parses inline heading, bold, and color tags cleanly without breaking speech tokens', () => {
+    const tokens = tokenizeScript('# Tema Principal\nTexto **forte** e [amarelo]destaque[/amarelo].');
+    expect(tokens[0]?.raw).toBe('Tema');
+    expect(tokens[0]?.isHeading).toBe(true);
+    const forte = tokens.find((t) => t.normalized === 'forte');
+    expect(forte?.isBold).toBe(true);
+    const destaque = tokens.find((t) => t.normalized === 'destaque');
+    expect(destaque?.customColor).toBe('#FACC15');
   });
 });

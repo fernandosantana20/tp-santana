@@ -15,6 +15,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
+import { ScriptFormatToolbar } from '@/components/scripts/ScriptFormatToolbar';
 import {
   countWords,
   estimateReadingSeconds,
@@ -37,6 +38,7 @@ export default function EditScriptScreen() {
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [category, setCategory] = useState('Geral');
   const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
 
@@ -203,9 +205,16 @@ export default function EditScriptScreen() {
             })}
           </ScrollView>
 
+          <ScriptFormatToolbar
+            content={content}
+            selection={selection}
+            onChangeContent={setContent}
+          />
+
           <TextInput
             value={content}
             onChangeText={setContent}
+            onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
             placeholder="Escreva seu roteiro..."
             placeholderTextColor={colors.textMuted}
             multiline

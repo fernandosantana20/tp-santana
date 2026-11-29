@@ -39,13 +39,14 @@ export default function BatchImportScreen() {
   const [sourceName, setSourceName] = useState<string>('');
   const [rawText, setRawText] = useState<string>('');
   const [splitMode, setSplitMode] = useState<SplitMode>('auto');
-  const [category, setCategory] = useState<string>('Geral');
+  const [cleanMarkers, setCleanMarkers] = useState(true);
+  const [category, setCategory] = useState<string>('Reels / Shorts');
   const [candidates, setCandidates] = useState<SplitScriptCandidate[]>([]);
   const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const runSplit = (text: string, mode: SplitMode, baseTitle: string) => {
-    const items = splitMultiScriptDocument(text, mode, baseTitle || 'Roteiro');
+  const runSplit = (text: string, mode: SplitMode, baseTitle: string, clean = cleanMarkers) => {
+    const items = splitMultiScriptDocument(text, mode, baseTitle || 'Roteiro', clean);
     setCandidates(items);
   };
 
@@ -237,6 +238,34 @@ export default function BatchImportScreen() {
               })}
             </View>
 
+            <Pressable
+              onPress={() => {
+                const nextClean = !cleanMarkers;
+                selectionTap();
+                setCleanMarkers(nextClean);
+                if (rawText.trim()) {
+                  const base = sourceName.replace(/\.[^.]+$/, '') || 'Roteiro';
+                  runSplit(rawText, splitMode, base, nextClean);
+                }
+              }}
+              style={[
+                styles.cleanToggle,
+                {
+                  backgroundColor: cleanMarkers ? 'rgba(16, 185, 129, 0.14)' : colors.bgElevated,
+                  borderColor: cleanMarkers ? colors.success : colors.border,
+                },
+              ]}
+            >
+              <Ionicons
+                name={cleanMarkers ? 'checkbox' : 'square-outline'}
+                size={18}
+                color={cleanMarkers ? colors.success : colors.textMuted}
+              />
+              <Text style={[styles.cleanToggleText, { color: colors.text }]}>
+                Remover automaticamente TAKEs, CAPA e Objetivo
+              </Text>
+            </Pressable>
+
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -412,6 +441,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modeText: { fontSize: 12, fontWeight: '600' },
+  cleanToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+  },
+  cleanToggleText: { fontSize: 12, fontWeight: '600', flex: 1 },
   catsRow: { gap: 8 },
   catChip: {
     paddingHorizontal: 12,

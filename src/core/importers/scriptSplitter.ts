@@ -9,72 +9,187 @@ export interface SplitScriptCandidate {
   wordCount: number;
   estimatedSeconds: number;
   selected: boolean;
+  /** Internal key used to merge multi-page scripts belonging to the same Reel/Video */
+  mergeKey?: string;
 }
 
-// Matches common multi-script headings in PT-BR / EN documents:
-// - "ROTEIRO 1", "Roteiro 02 - Introdução", "VÍDEO 3:", "Reel 4", "Aula 5 — Tema"
-// - Ordinal agency formats: "1º REELS", ". 2º REELS .", "10º REEL", "1ª AULA", "3º VÍDEO"
-// - Numbered titles: "01. Título", "2) Título"
 const EXPLICIT_HEADING_REGEX =
   /^\s*[.•\-–—\s]*(?:#{1,3}\s*)?(?:(?:roteiro|v[ií]deo|reel|reels|short|shorts|aula|epis[oó]dio|cena|bloco|script|cap[ií]tulo|tema|pauta)\s*#?\s*\d{1,3}(?:\s*[:\-–—.)]\s*.*)?|\d{1,3}\s*[ºª°]\s*(?:roteiro|v[ií]deo|reel|reels|short|shorts|aula|epis[oó]dio|script)(?:\s*[:\-–—.)]\s*.*)?|(?:\d{1,2})\s*[)\-–—.]\s+[A-ZÁÀÂÃÉÈÊÍÏÓÔÕÖÚÇ][^\n]{2,80})[.•\s]*$/i;
 
 const DIVIDER_LINE_REGEX = /^\s*(?:[-=_*]{3,}|\f)\s*$/;
 const PAGE_NUMBER_ONLY_REGEX = /^\s*\d{1,3}\s*$/;
 
-function cleanScriptBody(raw: string): string {
-  const lines = raw
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((l) => l.trimEnd());
+/**
+ * Strips production-note noise (TAKE 1, TAKE 2, CAPA, Objetivo:, Direcionamento:,
+ * Direção de edição:, REFERÊNCIA 1, standalone page numbers) leaving clean spoken text.
+ */
+export function stripProductionMarkers(raw: string): string {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const kept: string[] = [];
+  let skippingNoteBlock = false;
 
-  // Strip trailing standalone page numbers (e.g. "5", "18")
-  while (lines.length > 0 && PAGE_NUMBER_ONLY_REGEX.test(lines[lines.length - 1] ?? '')) {
-    lines.pop();
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = (lines[i] ?? '').trim();
+
+    if (!trimmed) {
+      skippingNoteBlock = false;
+      if (kept.length > 0 && kept[kept.length - 1] !== '') {
+        kept.push('');
+      }
+      continue;
+    }
+
+    // Standalone page numbers or decorative headings
+    if (PAGE_NUMBER_ONLY_REGEX.test(trimmed)) continue;
+    if (/^(?:CAPA|ROTEIRO|TEXTO NA TELA:?|CENA DE ABERTURA)$/i.test(trimmed)) continue;
+    if (/^REFER[ÊE]NCIA\s*\d*/i.test(trimmed)) continue;
+
+    // TAKE 1, TAKE 2, TAKE 3 — inserir trecho...
+    if (/^TAKE\s*\d+(?:\s*[:\-–—].*)?$/i.test(trimmed)) {
+      skippingNoteBlock = false;
+      if (kept.length > 0 && kept[kept.length - 1] !== '') kept.push('');
+      continue;
+    }
+
+    // Production note blocks: Objetivo:, Direcionamento:, Direção de edição:
+    if (/^(?:Objetivo|Direcionamento|Dire[çc][ãa]o\s+de\s+edi[çc][ãa]o)\s*:/i.test(trimmed)) {
+      skippingNoteBlock = true;
+      continue;
+    }
+
+    if (skippingNoteBlock) {
+      // Stop skipping when a spoken quote or next TAKE starts
+      if (/^[“"']/.test(trimmed) || /^TAKE\s*\d/i.test(trimmed)) {
+        skippingNoteBlock = false;
+      } else {
+        continue;
+      }
+    }
+
+    kept.push(trimmed);
   }
 
-  return lines.join('\n').trim();
+  return kept
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
-function normalizeTitleKey(title: string): string {
-  return title
+function normalizeKey(input: string): string {
+  return input
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]/g, '');
 }
 
+/**
+ * Extracts a stable identity key for a page in an agency PDF (e.g. Canva Reels deck):
+ * 1) Explicit "Objetivo: ..." text (identical across pages of the same Reel)
+ * 2) Explicit heading ("2º REELS")
+ * 3) Standalone Reel/script number at the bottom of the page
+ */
+function extractPageIdentity(rawPage: string): {
+  mergeKey: string;
+  detectedTitle: string;
+} {
+  const lines = rawPage
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  // 1. Check explicit heading near top
+  const explicitHeading = lines.find(
+    (l, i) => i < 4 && l.length <= 100 && EXPLICIT_HEADING_REGEX.test(l)
+  );
+
+  // 2. Check "Objetivo: ..." block (often repeated identically on page 1 & 2 of the same Reel)
+  const objIdx = lines.findIndex((l) => /^Objetivo\s*:/i.test(l));
+  const objectiveText =
+    objIdx !== -1 ? lines.slice(objIdx, Math.min(lines.length, objIdx + 3)).join(' ') : '';
+
+  // 3. Check standalone footer script number (e.g. "7", "8", "16", "22")
+  const lastLine = lines[lines.length - 1] ?? '';
+  const footerNum = PAGE_NUMBER_ONLY_REGEX.test(lastLine) ? lastLine : '';
+
+  // 4. Find best human-readable title (short non-TAKE, non-Objetivo line)
+  let detectedTitle = '';
+  if (explicitHeading) {
+    detectedTitle = explicitHeading.replace(/^[.•\s#]+|[.•\s:\-–—]+$/g, '');
+  } else {
+    // Look for a short title line before TAKE 1, OR just before Objetivo:
+    const beforeTake = lines.find(
+      (l, i) =>
+        i < 3 &&
+        l.length >= 6 &&
+        l.length <= 95 &&
+        !/^[“"']/.test(l) &&
+        !/^(?:TAKE\s*\d|CAPA|Objetivo:|REFER[ÊE]NCIA|CENA DE ABERTURA|TEXTO NA TELA)/i.test(l) &&
+        !PAGE_NUMBER_ONLY_REGEX.test(l)
+    );
+    const beforeObj =
+      objIdx > 0
+        ? lines[objIdx - 1]
+        : undefined;
+
+    if (beforeTake) {
+      detectedTitle = beforeTake.replace(/^[“"']+|[”"']+$/g, '').trim();
+    } else if (
+      beforeObj &&
+      beforeObj.length >= 6 &&
+      beforeObj.length <= 95 &&
+      !/^[“"']/.test(beforeObj) &&
+      !/^TAKE\s*\d/i.test(beforeObj)
+    ) {
+      detectedTitle = beforeObj.replace(/^[“"']+|[”"']+$/g, '').trim();
+    }
+  }
+
+  const mergeKey = objectiveText
+    ? `obj:${normalizeKey(objectiveText).slice(0, 70)}`
+    : explicitHeading
+      ? `hd:${normalizeKey(explicitHeading)}`
+      : footerNum
+        ? `num:${footerNum}`
+        : detectedTitle
+          ? `title:${normalizeKey(detectedTitle).slice(0, 50)}`
+          : '';
+
+  return { mergeKey, detectedTitle };
+}
+
 function buildCandidate(
   title: string,
   body: string,
   index: number,
-  fallbackBaseTitle: string
+  fallbackBaseTitle: string,
+  cleanMarkers: boolean,
+  mergeKey?: string
 ): SplitScriptCandidate | null {
-  const cleanBody = cleanScriptBody(body);
-  if (!cleanBody) return null;
+  const processedBody = cleanMarkers ? stripProductionMarkers(body) : body.trim();
+  if (!processedBody) return null;
 
   const cleanTitle =
     title
-      .replace(/^[.•\s#]+/, '')
-      .replace(/[.•\s:\-–—]+$/, '')
+      .replace(/^[.•\s#“"']+/, '')
+      .replace(/[.•\s:\-–—”"']+$/, '')
       .trim() || `${fallbackBaseTitle} ${index + 1}`;
 
-  const wordCount = countWords(cleanBody);
+  const wordCount = countWords(processedBody);
   if (wordCount < 4) return null;
 
   return {
-    id: `batch_${index}_${Date.now()}`,
+    id: `batch_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     title: cleanTitle.slice(0, 90),
-    content: cleanBody,
+    content: processedBody,
     wordCount,
     estimatedSeconds: estimateReadingSeconds(wordCount),
     selected: true,
+    mergeKey,
   };
 }
 
-/**
- * Merges consecutive pages that belong to the same script (common in agency PDFs where
- * e.g. "2º REELS" spans pages 3 and 4 with the same title/header repeated on both pages).
- */
 function mergeConsecutiveSameScripts(
   items: SplitScriptCandidate[]
 ): SplitScriptCandidate[] {
@@ -83,17 +198,20 @@ function mergeConsecutiveSameScripts(
 
   for (const item of items) {
     const prev = merged[merged.length - 1];
-    if (prev && normalizeTitleKey(prev.title) === normalizeTitleKey(item.title)) {
-      // Remove duplicated "Objetivo: ..." footer/header block if already present in prev
-      const dedupedContinuation = item.content
-        .replace(/Objetivo:\s*[\s\S]*$/i, (match) =>
-          prev.content.includes(match.trim().slice(0, 40)) ? '' : match
-        )
-        .trim();
+    const sameByMergeKey =
+      Boolean(prev?.mergeKey && item.mergeKey && prev.mergeKey === item.mergeKey);
+    const sameByTitle =
+      Boolean(prev && normalizeKey(prev.title) === normalizeKey(item.title));
 
-      const combined = dedupedContinuation
-        ? `${prev.content}\n\n${dedupedContinuation}`
-        : prev.content;
+    if (prev && (sameByMergeKey || sameByTitle)) {
+      // Avoid repeating the title line if it appears again at the top of the continuation page
+      let continuation = item.content.trim();
+      const firstContLine = continuation.split('\n')[0]?.trim() ?? '';
+      if (firstContLine && normalizeKey(firstContLine) === normalizeKey(prev.title)) {
+        continuation = continuation.split('\n').slice(1).join('\n').trim();
+      }
+
+      const combined = continuation ? `${prev.content}\n\n${continuation}` : prev.content;
       const wordCount = countWords(combined);
       prev.content = combined;
       prev.wordCount = wordCount;
@@ -108,7 +226,8 @@ function mergeConsecutiveSameScripts(
 
 function splitByExplicitHeadings(
   rawText: string,
-  fallbackBaseTitle: string
+  fallbackBaseTitle: string,
+  cleanMarkers: boolean
 ): SplitScriptCandidate[] {
   const lines = rawText.replace(/\r\n/g, '\n').replace(/\f/g, '\n').split('\n');
   const headingIndices: number[] = [];
@@ -127,11 +246,17 @@ function splitByExplicitHeadings(
     const startLine = headingIndices[h]!;
     const endLine = h + 1 < headingIndices.length ? headingIndices[h + 1]! : lines.length;
     const headingText = (lines[startLine] ?? '').trim();
-    const bodyLines = lines.slice(startLine + 1, endLine);
-    const body = bodyLines.join('\n').trim();
+    const rawBody = lines.slice(startLine + 1, endLine).join('\n').trim();
+    const { mergeKey } = extractPageIdentity(`${headingText}\n${rawBody}`);
 
-    const finalBody = body.length > 0 ? body : headingText;
-    const candidate = buildCandidate(headingText, finalBody, results.length, fallbackBaseTitle);
+    const candidate = buildCandidate(
+      headingText,
+      rawBody || headingText,
+      results.length,
+      fallbackBaseTitle,
+      cleanMarkers,
+      mergeKey
+    );
     if (candidate) results.push(candidate);
   }
 
@@ -140,7 +265,8 @@ function splitByExplicitHeadings(
 
 function splitByDividers(
   rawText: string,
-  fallbackBaseTitle: string
+  fallbackBaseTitle: string,
+  cleanMarkers: boolean
 ): SplitScriptCandidate[] {
   const normalized = rawText.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
@@ -169,40 +295,26 @@ function splitByDividers(
 
   const rawCandidates = chunks
     .map((chunk, idx) => {
-      const chunkLines = chunk
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0 && !PAGE_NUMBER_ONLY_REGEX.test(l));
-      if (chunkLines.length === 0) return null;
+      const { mergeKey, detectedTitle } = extractPageIdentity(chunk);
+      const title = detectedTitle || `${fallbackBaseTitle} ${idx + 1}`;
+      // Only remove the title line from the body if there is still real spoken content left after cleaning
+      const bodyLines = chunk.split('\n');
+      const withoutTitle = bodyLines
+        .filter((l) => normalizeKey(l) !== normalizeKey(title))
+        .join('\n');
+      const cleanedWithoutTitle = cleanMarkers
+        ? stripProductionMarkers(withoutTitle)
+        : withoutTitle.trim();
+      const bodyToUse = countWords(cleanedWithoutTitle) >= 4 ? withoutTitle : chunk;
 
-      // Prefer an explicit heading line if present near the top of the page
-      const explicitIdx = chunkLines.findIndex(
-        (l, i) => i < 4 && l.length <= 100 && EXPLICIT_HEADING_REGEX.test(l)
+      return buildCandidate(
+        title,
+        bodyToUse,
+        idx,
+        fallbackBaseTitle,
+        cleanMarkers,
+        mergeKey
       );
-
-      let title = '';
-      let body = chunk;
-
-      if (explicitIdx !== -1) {
-        title = chunkLines[explicitIdx]!;
-        const rest = chunkLines.filter((_, i) => i !== explicitIdx);
-        // Append subtitle if the next line is a short non-TAKE headline
-        const nextLine = rest[0] ?? '';
-        if (nextLine && nextLine.length <= 75 && !/^TAKE\s+\d/i.test(nextLine)) {
-          title = `${title.replace(/^[.•\s]+|[.•\s]+$/g, '')} — ${nextLine}`;
-          body = rest.slice(1).join('\n');
-        } else {
-          body = rest.join('\n');
-        }
-      } else {
-        const firstLine = chunkLines[0] ?? '';
-        const hasShortTitle =
-          chunkLines.length > 1 && firstLine.length <= 85 && !/^TAKE\s+\d/i.test(firstLine);
-        title = hasShortTitle ? firstLine : `${fallbackBaseTitle} ${idx + 1}`;
-        body = hasShortTitle ? chunkLines.slice(1).join('\n') : chunkLines.join('\n');
-      }
-
-      return buildCandidate(title, body, idx, fallbackBaseTitle);
     })
     .filter((c): c is SplitScriptCandidate => c !== null);
 
@@ -211,9 +323,11 @@ function splitByDividers(
 
 function splitByParagraphBlocks(
   rawText: string,
-  fallbackBaseTitle: string
+  fallbackBaseTitle: string,
+  cleanMarkers: boolean
 ): SplitScriptCandidate[] {
-  const normalized = rawText.replace(/\r\n/g, '\n').replace(/\f/g, '\n\n').trim();
+  const cleaned = cleanMarkers ? stripProductionMarkers(rawText) : rawText;
+  const normalized = cleaned.replace(/\r\n/g, '\n').replace(/\f/g, '\n\n').trim();
   const blocks = normalized
     .split(/\n{2,}/)
     .map((b) => b.trim())
@@ -228,7 +342,7 @@ function splitByParagraphBlocks(
         firstSentence.length > 0 && firstSentence.length <= 55
           ? firstSentence
           : `${fallbackBaseTitle} ${idx + 1}`;
-      return buildCandidate(shortPreview, block, idx, fallbackBaseTitle);
+      return buildCandidate(shortPreview, block, idx, fallbackBaseTitle, false);
     })
     .filter((c): c is SplitScriptCandidate => c !== null);
 }
@@ -240,28 +354,26 @@ function splitByParagraphBlocks(
 export function splitMultiScriptDocument(
   rawText: string,
   mode: SplitMode = 'auto',
-  fallbackBaseTitle = 'Roteiro'
+  fallbackBaseTitle = 'Roteiro',
+  cleanMarkers = true
 ): SplitScriptCandidate[] {
   const trimmed = rawText.trim();
   if (!trimmed) return [];
 
   if (mode === 'divider') {
-    const byDiv = splitByDividers(trimmed, fallbackBaseTitle);
+    const byDiv = splitByDividers(trimmed, fallbackBaseTitle, cleanMarkers);
     if (byDiv.length >= 2) return byDiv;
   } else if (mode === 'paragraphs') {
-    const byPara = splitByParagraphBlocks(trimmed, fallbackBaseTitle);
+    const byPara = splitByParagraphBlocks(trimmed, fallbackBaseTitle, cleanMarkers);
     if (byPara.length >= 2) return byPara;
   } else {
-    // Auto mode:
-    // 1) Explicit headings ("ROTEIRO 1", ". 1º REELS .", "VÍDEO 2")
-    const byHeadings = splitByExplicitHeadings(trimmed, fallbackBaseTitle);
+    const byHeadings = splitByExplicitHeadings(trimmed, fallbackBaseTitle, cleanMarkers);
     if (byHeadings.length >= 2) return byHeadings;
 
-    // 2) Dividers or PDF page breaks (\f) with automatic same-title page merging
-    const byDividers = splitByDividers(trimmed, fallbackBaseTitle);
+    const byDividers = splitByDividers(trimmed, fallbackBaseTitle, cleanMarkers);
     if (byDividers.length >= 2) return byDividers;
   }
 
-  const single = buildCandidate(fallbackBaseTitle, trimmed, 0, fallbackBaseTitle);
+  const single = buildCandidate(fallbackBaseTitle, trimmed, 0, fallbackBaseTitle, cleanMarkers);
   return single ? [single] : [];
 }

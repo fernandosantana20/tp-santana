@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
+import { ScriptFormatToolbar } from '@/components/scripts/ScriptFormatToolbar';
 import {
   countWords,
   estimateReadingSeconds,
@@ -29,6 +30,7 @@ export default function NewScriptScreen() {
   const { colors } = useTheme();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [category, setCategory] = useState<string>('Geral');
   const [saving, setSaving] = useState(false);
 
@@ -175,10 +177,17 @@ export default function NewScriptScreen() {
             </Pressable>
           </View>
 
+          <ScriptFormatToolbar
+            content={content}
+            selection={selection}
+            onChangeContent={setContent}
+          />
+
           {/* Script body */}
           <TextInput
             value={content}
             onChangeText={setContent}
+            onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
             placeholder="Escreva ou cole seu roteiro aqui..."
             placeholderTextColor={colors.textMuted}
             multiline

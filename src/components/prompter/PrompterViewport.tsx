@@ -258,12 +258,24 @@ export function PrompterViewport({
                     >
                       <Text
                         style={{
-                          fontSize: reading.fontSize,
-                          lineHeight,
+                          fontSize: token.isHeading
+                            ? Math.round(reading.fontSize * 1.24)
+                            : reading.fontSize,
+                          lineHeight: token.isHeading
+                            ? Math.round(lineHeight * 1.24)
+                            : lineHeight,
                           fontFamily,
-                          fontWeight: isCurrent ? '900' : isNext ? '700' : baseFontWeight,
-                          color: isCurrent ? reading.highlightColor : reading.textColor,
-                          opacity: isPast ? 0.28 : isNext ? 1 : 0.92,
+                          fontWeight: isCurrent
+                            ? '900'
+                            : token.isHeading || token.isBold
+                              ? '800'
+                              : isNext
+                                ? '700'
+                                : baseFontWeight,
+                          color: isCurrent
+                            ? reading.highlightColor
+                            : token.customColor ?? reading.textColor,
+                          opacity: isPast ? 0.28 : isNext || token.isHeading ? 1 : 0.92,
                         }}
                       >
                         {token.raw}
