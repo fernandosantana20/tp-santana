@@ -53,6 +53,7 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         word_count INTEGER NOT NULL DEFAULT 0,
         estimated_seconds INTEGER NOT NULL DEFAULT 0,
         last_word_index INTEGER NOT NULL DEFAULT 0,
+        is_recorded INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -81,6 +82,15 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         value TEXT NOT NULL
       );
     `);
+
+    // Safe migration for existing databases created before is_recorded was added
+    try {
+      await db.execAsync(
+        `ALTER TABLE scripts ADD COLUMN is_recorded INTEGER NOT NULL DEFAULT 0;`
+      );
+    } catch {
+      // Column already exists
+    }
 
     // Seed starter scripts only when the database is brand new
     const seededFlag = await db.getFirstAsync<{ value: string }>(

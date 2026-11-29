@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ScriptCard } from '@/components/scripts/ScriptCard';
 import { pickAndImportDocument } from '@/core/importers/documentImporter';
 import { listRecordings } from '@/db/recordingsRepo';
-import { createScript, listScripts } from '@/db/scriptsRepo';
+import { createScript, listScripts, toggleScriptRecorded } from '@/db/scriptsRepo';
 import { radii, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeContext';
 import { Script } from '@/types';
@@ -190,6 +190,13 @@ export default function HomeScreen() {
               onPress={() => router.push(`/script/${script.id}`)}
               onPrompter={() => router.push(`/prompter/${script.id}`)}
               onRecord={() => router.push(`/record/${script.id}`)}
+              onToggleRecorded={async () => {
+                const next = !script.isRecorded;
+                setRecentScripts((prev) =>
+                  prev.map((s) => (s.id === script.id ? { ...s, isRecorded: next } : s))
+                );
+                await toggleScriptRecorded(script.id, next);
+              }}
             />
           ))
         )}

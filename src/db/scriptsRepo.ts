@@ -10,6 +10,7 @@ interface ScriptRow {
   word_count: number;
   estimated_seconds: number;
   last_word_index: number;
+  is_recorded?: number;
   created_at: number;
   updated_at: number;
 }
@@ -23,6 +24,7 @@ function mapRow(row: ScriptRow): Script {
     wordCount: row.word_count,
     estimatedSeconds: row.estimated_seconds,
     lastWordIndex: row.last_word_index,
+    isRecorded: row.is_recorded === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -96,6 +98,7 @@ export async function createScript(input: CreateScriptInput): Promise<Script> {
     wordCount,
     estimatedSeconds,
     lastWordIndex: 0,
+    isRecorded: false,
     createdAt: now,
     updatedAt: now,
   };
@@ -115,13 +118,15 @@ export async function updateScript(
   const category = input.category !== undefined ? input.category.trim() || 'Geral' : existing.category;
   const lastWordIndex =
     input.lastWordIndex !== undefined ? Math.max(0, input.lastWordIndex) : existing.lastWordIndex;
+  const isRecorded =
+    input.isRecorded !== undefined ? input.isRecorded : existing.isRecorded;
 
   const wordCount = countWords(content);
   const estimatedSeconds = estimateReadingSeconds(wordCount);
 
   await db.runAsync(
     `UPDATE scripts
-     SET title = ?, content = ?, category = ?, word_count = ?, estimated_seconds = ?, last_word_index = ?, updated_at = ?
+     SET title = ?, content = ?, category = ?, word_count = ?, estimated_seconds = ?, last_word_index = ?, is_recorded = ?, updated_at = ?
      WHERE id = ?`,
     title,
     content,
@@ -129,6 +134,7 @@ export async function updateScript(
     wordCount,
     estimatedSeconds,
     lastWordIndex,
+    isRecorded ? 1 : 0,
     now,
     id
   );
@@ -141,8 +147,14 @@ export async function updateScript(
     wordCount,
     estimatedSeconds,
     lastWordIndex,
+    isRecorded,
     updatedAt: now,
   };
+}
+
+export async function toggleScriptRecorded(id: string, isRecorded: boolean): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(`UPDATE scripts SET is_recorded = ? WHERE id = ?`, isRecorded ? 1 : 0, id);
 }
 
 export async function duplicateScript(id: string): Promise<Script | null> {
@@ -158,6 +170,13 @@ export async function duplicateScript(id: string): Promise<Script | null> {
 export async function deleteScript(id: string): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(`DELETE FROM scripts WHERE id = ?`, id);
+}
+
+export async function deleteScriptsBatch(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await getDatabase();
+  const placeholders = ids.map(() => '?').join(', ');
+  await db.runAsync(`DELETE FROM scripts WHERE id IN (${placeholders})`, ...ids);
 }
 
 export async function listScriptCategories(): Promise<string[]> {

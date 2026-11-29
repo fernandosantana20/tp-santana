@@ -23,7 +23,7 @@ import {
   toExpoCameraVideoQuality,
 } from '@/core/camera/cameraCapabilities';
 import { createRecording } from '@/db/recordingsRepo';
-import { getScriptById } from '@/db/scriptsRepo';
+import { getScriptById, toggleScriptRecorded } from '@/db/scriptsRepo';
 import { usePermissions } from '@/hooks/usePermissions';
 import { usePrompterSession } from '@/hooks/usePrompterSession';
 import { useSettings } from '@/store/SettingsContext';
@@ -162,6 +162,7 @@ export default function VideoRecordScreen() {
           fps: general.videoFps,
           cameraFacing: facing,
         });
+        await toggleScriptRecorded(script.id, true);
         router.replace(`/recording/${saved.id}`);
       }
     } catch (err) {

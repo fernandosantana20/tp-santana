@@ -17,7 +17,7 @@ import { PrompterControls } from '@/components/prompter/PrompterControls';
 import { PrompterViewport } from '@/components/prompter/PrompterViewport';
 import { VoiceStatusPill } from '@/components/prompter/VoiceStatusPill';
 import { estimateReadingSeconds, formatDuration } from '@/core/alignment/tokenizer';
-import { getScriptById } from '@/db/scriptsRepo';
+import { getScriptById, toggleScriptRecorded } from '@/db/scriptsRepo';
 import { usePrompterSession } from '@/hooks/usePrompterSession';
 import { useSettings } from '@/store/SettingsContext';
 import { useTheme } from '@/theme/ThemeContext';
@@ -179,6 +179,26 @@ export default function TeleprompterScreen() {
             </View>
 
             <View style={styles.topRightGroup}>
+              <Pressable
+                onPress={async () => {
+                  const next = !script.isRecorded;
+                  lightTap();
+                  setScript({ ...script, isRecorded: next });
+                  await toggleScriptRecorded(script.id, next);
+                }}
+                style={[
+                  styles.hudBtn,
+                  script.isRecorded
+                    ? { backgroundColor: 'rgba(16, 185, 129, 0.88)' }
+                    : undefined,
+                ]}
+              >
+                <Ionicons
+                  name={script.isRecorded ? 'checkbox' : 'square-outline'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+              </Pressable>
               <Pressable
                 onPress={() => {
                   void session.pause();

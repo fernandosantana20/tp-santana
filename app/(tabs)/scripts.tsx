@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -17,13 +17,16 @@ import { pickAndImportDocument } from '@/core/importers/documentImporter';
 import {
   createScript,
   deleteScript,
+  deleteScriptsBatch,
   duplicateScript,
   listScriptCategories,
   listScripts,
+  toggleScriptRecorded,
 } from '@/db/scriptsRepo';
 import { DEFAULT_CATEGORIES, radii, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeContext';
 import { Script } from '@/types';
+import { lightTap, mediumTap, selectionTap, warningNotify } from '@/utils/haptics';
 
 export default function ScriptsLibraryScreen() {
   const router = useRouter();
@@ -32,6 +35,8 @@ export default function ScriptsLibraryScreen() {
   const [categories, setCategories] = useState<string[]>(['Todas']);
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [search, setSearch] = useState('');
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const loadScripts = useCallback(async () => {
     const [items, dbCats] = await Promise.all([
@@ -48,6 +53,61 @@ export default function ScriptsLibraryScreen() {
       void loadScripts();
     }, [loadScripts])
   );
+
+  const recordedCount = useMemo(
+    () => scripts.filter((s) => s.isRecorded).length,
+    [scripts]
+  );
+
+  const toggleSelectId = (id: string) => {
+    selectionTap();
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedIds([]);
+  };
+
+  const toggleSelectAll = () => {
+    selectionTap();
+    if (selectedIds.length === scripts.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(scripts.map((s) => s.id));
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedIds.length === 0) return;
+    warningNotify();
+    Alert.alert(
+      `Excluir ${selectedIds.length} ${selectedIds.length === 1 ? 'roteiro' : 'roteiros'}?`,
+      'Os roteiros marcados serão removidos permanentemente deste aparelho.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: async () => {
+            await deleteScriptsBatch(selectedIds);
+            exitSelectionMode();
+            await loadScripts();
+          },
+        },
+      ]
+    );
+  };
+
+  const handleToggleRecorded = async (script: Script) => {
+    const next = !script.isRecorded;
+    setScripts((prev) =>
+      prev.map((s) => (s.id === script.id ? { ...s, isRecorded: next } : s))
+    );
+    await toggleScriptRecorded(script.id, next);
+  };
 
   const handleImport = async () => {
     try {
@@ -70,6 +130,10 @@ export default function ScriptsLibraryScreen() {
 
   const handleScriptMenu = (script: Script) => {
     Alert.alert(script.title, 'Escolha uma ação para este roteiro:', [
+      {
+        text: script.isRecorded ? 'Desmarcar como Gravado' : 'Marcar como Gravado ✓',
+        onPress: () => void handleToggleRecorded(script),
+      },
       {
         text: 'Editar / Renomear',
         onPress: () => router.push(`/script/${script.id}`),
@@ -105,35 +169,82 @@ export default function ScriptsLibraryScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Roteiros</Text>
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => router.push('/import-batch')}
-            style={[
-              styles.batchBtn,
-              { backgroundColor: colors.bgElevated, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="layers-outline" size={17} color={colors.accent} />
-            <Text style={[styles.batchBtnText, { color: colors.text }]}>Lote</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void handleImport()}
-            style={[
-              styles.iconBtn,
-              { backgroundColor: colors.bgElevated, borderColor: colors.border },
-            ]}
-          >
-            <Ionicons name="cloud-upload-outline" size={20} color={colors.accent} />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/script/new')}
-            style={[styles.addBtn, { backgroundColor: colors.primary }]}
-          >
-            <Ionicons name="add" size={20} color="#FFFFFF" />
-            <Text style={styles.addBtnText}>Novo</Text>
-          </Pressable>
+        <View>
+          <Text style={[styles.title, { color: colors.text }]}>Roteiros</Text>
+          {scripts.length > 0 ? (
+            <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
+              {recordedCount}/{scripts.length} gravados
+            </Text>
+          ) : null}
         </View>
+
+        {selectionMode ? (
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={toggleSelectAll}
+              style={[
+                styles.batchBtn,
+                { backgroundColor: colors.bgElevated, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.batchBtnText, { color: colors.accent }]}>
+                {selectedIds.length === scripts.length ? 'Desmarcar' : 'Todos'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={exitSelectionMode}
+              style={[
+                styles.batchBtn,
+                { backgroundColor: colors.bgElevated, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.batchBtnText, { color: colors.text }]}>Cancelar</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.headerActions}>
+            {scripts.length > 0 ? (
+              <Pressable
+                onPress={() => {
+                  lightTap();
+                  setSelectionMode(true);
+                }}
+                style={[
+                  styles.batchBtn,
+                  { backgroundColor: colors.bgElevated, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="checkmark-done-outline" size={16} color={colors.textSecondary} />
+                <Text style={[styles.batchBtnText, { color: colors.text }]}>Selecionar</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => router.push('/import-batch')}
+              style={[
+                styles.iconBtn,
+                { backgroundColor: colors.bgElevated, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="layers-outline" size={19} color={colors.accent} />
+            </Pressable>
+            <Pressable
+              onPress={() => void handleImport()}
+              style={[
+                styles.iconBtn,
+                { backgroundColor: colors.bgElevated, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons name="cloud-upload-outline" size={19} color={colors.accent} />
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/script/new')}
+              style={[styles.addBtn, { backgroundColor: colors.primary }]}
+            >
+              <Ionicons name="add" size={20} color="#FFFFFF" />
+              <Text style={styles.addBtnText}>Novo</Text>
+            </Pressable>
+          </View>
+        )}
       </View>
 
       {/* Search bar */}
@@ -201,9 +312,20 @@ export default function ScriptsLibraryScreen() {
         renderItem={({ item }) => (
           <ScriptCard
             script={item}
+            selectionMode={selectionMode}
+            selected={selectedIds.includes(item.id)}
+            onToggleSelect={() => toggleSelectId(item.id)}
+            onLongPress={() => {
+              if (!selectionMode) {
+                mediumTap();
+                setSelectionMode(true);
+                setSelectedIds([item.id]);
+              }
+            }}
             onPress={() => router.push(`/script/${item.id}`)}
             onPrompter={() => router.push(`/prompter/${item.id}`)}
             onRecord={() => router.push(`/record/${item.id}`)}
+            onToggleRecorded={() => void handleToggleRecorded(item)}
             onMore={() => handleScriptMenu(item)}
           />
         )}
@@ -216,6 +338,37 @@ export default function ScriptsLibraryScreen() {
           </View>
         }
       />
+
+      {/* Batch Delete Footer */}
+      {selectionMode ? (
+        <View
+          style={[
+            styles.selectionBar,
+            { backgroundColor: colors.bgElevated, borderTopColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.selectionCount, { color: colors.text }]}>
+            {selectedIds.length}{' '}
+            {selectedIds.length === 1 ? 'selecionado' : 'selecionados'}
+          </Text>
+          <Pressable
+            onPress={handleDeleteSelected}
+            disabled={selectedIds.length === 0}
+            style={[
+              styles.deleteSelectedBtn,
+              {
+                backgroundColor: colors.danger,
+                opacity: selectedIds.length === 0 ? 0.4 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="trash-outline" size={17} color="#FFFFFF" />
+            <Text style={styles.deleteSelectedText}>
+              Excluir ({selectedIds.length})
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -234,13 +387,19 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '800',
   },
+  progressLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
   headerActions: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
+    alignItems: 'center',
   },
   iconBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: radii.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -249,27 +408,27 @@ const styles = StyleSheet.create({
   batchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    height: 40,
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 38,
     borderRadius: radii.md,
     borderWidth: 1,
   },
   batchBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 14,
-    height: 40,
+    gap: 3,
+    paddingHorizontal: 12,
+    height: 38,
     borderRadius: radii.md,
   },
   addBtnText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
   searchBox: {
@@ -317,5 +476,30 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
+  },
+  selectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  selectionCount: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  deleteSelectedBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+  },
+  deleteSelectedText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

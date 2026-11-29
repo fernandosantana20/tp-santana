@@ -24,6 +24,7 @@ export interface Script {
   createdAt: number;
   updatedAt: number;
   lastWordIndex: number;
+  isRecorded: boolean;
 }
 
 export interface CreateScriptInput {
@@ -37,6 +38,7 @@ export interface UpdateScriptInput {
   content?: string;
   category?: string;
   lastWordIndex?: number;
+  isRecorded?: boolean;
 }
 
 export interface Recording {
