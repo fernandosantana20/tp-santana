@@ -51,7 +51,11 @@ export async function listScripts(options?: {
   }
 
   const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-  const limitClause = options?.limit ? `LIMIT ${Math.max(1, options.limit)}` : '';
+  let limitClause = '';
+  if (options?.limit && Number.isFinite(options.limit)) {
+    limitClause = 'LIMIT ?';
+    params.push(Math.max(1, Math.floor(options.limit)));
+  }
 
   const rows = await db.getAllAsync<ScriptRow>(
     `SELECT * FROM scripts ${where} ORDER BY updated_at DESC ${limitClause}`,
@@ -175,8 +179,14 @@ export async function deleteScript(id: string): Promise<void> {
 export async function deleteScriptsBatch(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDatabase();
-  const placeholders = ids.map(() => '?').join(', ');
-  await db.runAsync(`DELETE FROM scripts WHERE id IN (${placeholders})`, ...ids);
+  const CHUNK_SIZE = 500;
+  await db.withTransactionAsync(async () => {
+    for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(', ');
+      await db.runAsync(`DELETE FROM scripts WHERE id IN (${placeholders})`, ...chunk);
+    }
+  });
 }
 
 export async function listScriptCategories(): Promise<string[]> {

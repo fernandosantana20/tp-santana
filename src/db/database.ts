@@ -122,7 +122,10 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
 
     dbInstance = db;
     return db;
-  })();
+  })().catch((err) => {
+    initPromise = null;
+    throw err;
+  });
 
   return initPromise;
 }

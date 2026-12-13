@@ -150,16 +150,27 @@ export function usePrompterSession({
     }
   }, [isPlaying, reading.voiceSyncEnabled, startAuxTimer]);
 
+  const speechHints = useMemo(() => {
+    const unique = new Set<string>();
+    for (const token of tokens) {
+      const word = token.raw.trim();
+      if (word.length >= 4) {
+        unique.add(word);
+        if (unique.size >= 150) break;
+      }
+    }
+    return Array.from(unique);
+  }, [tokens]);
+
   const start = useCallback(async () => {
     setIsPlaying(true);
     if (reading.voiceSyncEnabled) {
       stopAuxTimer();
-      const hints = tokens.map((t) => t.raw);
       await speechManagerRef.current?.start({
         language: general.language,
         interimResults: true,
         continuous: true,
-        contextualStrings: hints,
+        contextualStrings: speechHints,
         coexistWithCamera,
       });
     } else {
@@ -169,9 +180,9 @@ export function usePrompterSession({
     coexistWithCamera,
     general.language,
     reading.voiceSyncEnabled,
+    speechHints,
     startAuxTimer,
     stopAuxTimer,
-    tokens,
   ]);
 
   const pause = useCallback(async () => {
@@ -224,12 +235,11 @@ export function usePrompterSession({
     if (isPlaying) {
       if (nextEnabled) {
         stopAuxTimer();
-        const hints = tokens.map((t) => t.raw);
         await speechManagerRef.current?.start({
           language: general.language,
           interimResults: true,
           continuous: true,
-          contextualStrings: hints,
+          contextualStrings: speechHints,
           coexistWithCamera,
         });
       } else {
@@ -242,9 +252,9 @@ export function usePrompterSession({
     general.language,
     isPlaying,
     reading.voiceSyncEnabled,
+    speechHints,
     startAuxTimer,
     stopAuxTimer,
-    tokens,
     updateReading,
   ]);
 

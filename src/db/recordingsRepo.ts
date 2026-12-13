@@ -71,7 +71,8 @@ export async function createRecording(input: CreateRecordingInput): Promise<Reco
   try {
     const recordingsDir = `${FileSystem.documentDirectory}recordings/`;
     await FileSystem.makeDirectoryAsync(recordingsDir, { intermediates: true });
-    const ext = input.fileUri.split('.').pop()?.split('?')[0] || 'mp4';
+    const rawExt = input.fileUri.split('.').pop()?.split('?')[0] || 'mp4';
+    const ext = rawExt.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase() || 'mp4';
     const targetUri = `${recordingsDir}${id}.${ext}`;
     await FileSystem.moveAsync({ from: input.fileUri, to: targetUri });
     finalUri = targetUri;

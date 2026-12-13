@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { getDatabase } from '@/db/database';
 import { SettingsProvider, useSettings } from '@/store/SettingsContext';
 import { useTheme } from '@/theme/ThemeContext';
@@ -15,12 +16,18 @@ function RootNavigator() {
   const { loaded } = useSettings();
 
   useEffect(() => {
-    void getDatabase();
+    void getDatabase().catch(() => {
+      // Retry will happen automatically on next DB access
+    });
+    const fallbackTimer = setTimeout(() => {
+      void SplashScreen.hideAsync().catch(() => {});
+    }, 2500);
+    return () => clearTimeout(fallbackTimer);
   }, []);
 
   useEffect(() => {
     if (loaded) {
-      void SplashScreen.hideAsync();
+      void SplashScreen.hideAsync().catch(() => {});
     }
   }, [loaded]);
 
@@ -51,12 +58,14 @@ function RootNavigator() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <SettingsProvider>
-          <RootNavigator />
-        </SettingsProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <ErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <SettingsProvider>
+            <RootNavigator />
+          </SettingsProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </ErrorBoundary>
   );
 }

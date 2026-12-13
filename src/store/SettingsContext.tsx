@@ -29,19 +29,27 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    loadAppSettings().then((saved) => {
-      if (active) {
-        setSettings(saved);
-        setLoaded(true);
-      }
-    });
+    loadAppSettings()
+      .then((saved) => {
+        if (active) {
+          setSettings(saved);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setLoaded(true);
+        }
+      });
     return () => {
       active = false;
     };
   }, []);
 
   const persist = useCallback((next: AppSettings) => {
-    void saveAppSettings(next);
+    void saveAppSettings(next).catch(() => {
+      // Prevent unhandled promise rejection if storage is temporarily busy
+    });
   }, []);
 
   const updateReading = useCallback(
